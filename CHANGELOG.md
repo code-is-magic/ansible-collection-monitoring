@@ -11,8 +11,14 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.5.1] — 2026-12-30
+
 ### Changed
 
+- **R1** Releases now send the same collection archive to GitHub Releases, Ansible Galaxy
+  and OpenArtifact. Each destination can finish independently.
+- **R2** Development checks verify pinned dependency archives and install them offline.
+  The dependency ranges for users in `galaxy.yml` are unchanged.
 - `service_alloy`: the config directory's mode is now set to `0755` and the config files' to `0644`; before, they kept whatever the umask or an earlier run gave them. A host whose config files have another mode reports a change and restarts Alloy once on the first converge; others are unchanged.
 - `service_node_exporter`: the downloaded archive in `/tmp` is written with mode `0644`. Nothing restarts because of it.
 - `config_log_backfill`: error messages spell "unparsable" without the extra "e". The script runs only during a play, so nothing restarts.
