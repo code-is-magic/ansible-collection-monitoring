@@ -1,0 +1,247 @@
+{
+  "id": null,
+  "uid": "logs",
+  "title": "Logs",
+  "tags": [
+    "provisioned",
+    "drilldown",
+    "logs"
+  ],
+  "editable": true,
+  "graphTooltip": 1,
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "annotations": {
+    "list": []
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "host",
+        "type": "query",
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "query": "label_values(parenthostname)",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "sort": 1,
+        "label": "Host",
+        "description": "parenthostname, NOT hostname. `hostname` exists only on journal streams, so filtering on it hid every container log \u2014 the Logs Explorer showed journal entries only, with no indication anything was missing."
+      },
+      {
+        "name": "service_name",
+        "type": "query",
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "query": "label_values(service_name)",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "sort": 1
+      },
+      {
+        "name": "severity",
+        "type": "custom",
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "query": "error,warn,fail,",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": "",
+        "description": "Matched against LINE CONTENT, not the `level` label. That label is journal-only, so a level filter silently dropped all container logs. Content matching is coarser but works on every stream.",
+        "current": {
+          "text": "any",
+          "value": ""
+        },
+        "sort": 1,
+        "label": "Severity (line content)",
+        "options": [
+          {
+            "text": "any",
+            "value": "",
+            "selected": true
+          },
+          {
+            "text": "error",
+            "value": "error",
+            "selected": false
+          },
+          {
+            "text": "warn",
+            "value": "warn",
+            "selected": false
+          },
+          {
+            "text": "fail",
+            "value": "fail",
+            "selected": false
+          }
+        ]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Log volume by host",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (parenthostname) (count_over_time({parenthostname=~\"$host\", service_name=~\"$service_name\"}[$__interval]))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "Error rate by service",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 8
+      },
+      "description": "Errors matched on LINE CONTENT. The `level` label is journal-only, so the previous level= filter returned nothing for any container and this panel read as \"no errors\" regardless of reality.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name) (count_over_time({parenthostname=~\"$host\", service_name=~\"$service_name\"} |~ \"(?i)(error|warn|fail)\" [$__interval])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Error / warning lines",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 16
+      },
+      "description": "Errors matched on LINE CONTENT. The `level` label is journal-only, so the previous level= filter returned nothing for any container and this panel read as \"no errors\" regardless of reality.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{parenthostname=~\"$host\", service_name=~\"$service_name\"} |~ \"(?i)(error|warn|fail)\""
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true,
+        "enableLogDetails": true
+      }
+    },
+    {
+      "id": 3,
+      "title": "All logs",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 12,
+        "w": 24,
+        "x": 0,
+        "y": 24
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{hostname=~\"$host\"} |~ \"$severity\""
+        },
+        {
+          "refId": "B",
+          "expr": "{parenthostname=~\"$host\", platform=\"docker\"} |~ \"$severity\""
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true,
+        "enableLogDetails": true
+      },
+      "description": "TWO targets, deliberately. A host identifies itself with `hostname` on its JOURNAL streams and with `parenthostname` on its CONTAINER streams \u2014 and on a hypervisor `parenthostname` means the physical node, not the guest. One target can only ever show half a host."
+    }
+  ],
+  "description": "Search every log stream.",
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "Estate",
+      "tags": [
+        "overview"
+      ],
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": true
+    },
+    {
+      "type": "dashboards",
+      "title": "Related",
+      "tags": [
+        "logs"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true
+    }
+  ]
+}

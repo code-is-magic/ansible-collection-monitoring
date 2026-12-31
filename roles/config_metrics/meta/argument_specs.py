@@ -189,6 +189,33 @@ argument_specs = ArgumentSpecs(
                     ],
                 ),
             },
-        )
+        ),
+        "verify_target": ArgumentSpec(
+            short_description="Wait for Prometheus targets to be up",
+            version_added="1.0",
+            author=DEFAULT_AUTHOR,
+            options={
+                "config_metrics_target_prometheus_url": OptionSpec(
+                    type="str", required=True, no_log=True,
+                    description=["Prometheus base URL; may contain credentials."],
+                ),
+                "config_metrics_target_scrape_pool": OptionSpec(
+                    type="str", required=True,
+                    description=["Scrape pool to inspect."],
+                ),
+                "config_metrics_target_scrape_url": OptionSpec(
+                    type="str", required=False, default="", no_log=True,
+                    description=["Exact scrape URL; empty selects the entire pool. May contain credentials."],
+                ),
+                "config_metrics_target_retries": OptionSpec(
+                    type="int", required=False, default=12,
+                    description=["Number of API attempts."],
+                ),
+                "config_metrics_target_delay": OptionSpec(
+                    type="int", required=False, default=10,
+                    description=["Seconds between API attempts."],
+                ),
+            },
+        ),
     }
 )

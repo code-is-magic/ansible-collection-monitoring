@@ -1,0 +1,12 @@
+---
+- name: Resolve the actual endpoint
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/../../tasks/resolve_health_url.yml"
+  vars:
+    uptime_kuma_network_mode: "{{ item.mode }}"
+    uptime_kuma_bind_address: "{{ item.address }}"
+    uptime_kuma_host_port: 4321
+- name: Check the endpoint
+  ansible.builtin.assert:
+    that:
+      - _uptime_kuma_health_url == item.expected
+    quiet: true

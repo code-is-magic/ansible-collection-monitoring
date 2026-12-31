@@ -1,0 +1,8 @@
+---
+- name: Deploy selected bundled dashboards
+  ansible.builtin.copy:
+    src: "{{ _grafana_bundled_dir }}/{{ item }}.json"
+    dest: "{{ grafana_config_dir }}/provisioning/dashboards/dashboards/{{ item }}.json"
+    mode: "0644"
+  loop: "{{ grafana_dashboards }}"
+  register: _grafana_bundled_dashboards

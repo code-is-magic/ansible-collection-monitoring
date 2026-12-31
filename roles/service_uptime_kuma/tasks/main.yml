@@ -8,6 +8,9 @@
 - name: Setup vars
   ansible.builtin.include_tasks: setup_vars.yml
 
+- name: Check required containers before deployment
+  ansible.builtin.include_tasks: check_required_containers.yml
+
 - name: Ensure the data directory exists (bind mount target)
   ansible.builtin.file:
     path: "{{ uptime_kuma_data_dir }}"
@@ -31,3 +34,10 @@
     state: present
     recreate: auto
   register: uptime_kuma_compose
+
+- name: Check required containers after deployment
+  ansible.builtin.include_tasks: check_required_containers.yml
+
+- name: Check the deployed Kuma container and endpoint
+  ansible.builtin.include_tasks: check_health.yml
+  when: not ansible_check_mode

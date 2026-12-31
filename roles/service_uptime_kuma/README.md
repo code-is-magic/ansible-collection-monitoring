@@ -44,6 +44,12 @@ failure domain.
   backuppable from the host.
 - Runs on the Docker **bridge** network, publishing exactly one host port, so it
   cannot collide with a host-networked service on the same box.
+- Checks the Kuma container and HTTP endpoint after deployment. These checks are
+  skipped in check mode because a first deployment has not happened yet.
+- These checks use the `docker` command and the address on the managed host itself. A Docker connection
+  set through `module_defaults` (`docker_host`, `cli_context`) is not used for them.
+- Checks every name in `uptime_kuma_required_containers` before and after deployment;
+  the list defaults to `[]`.
 
 It does **not** configure any monitor inside Kuma (Kuma manages its own state in
 its database) and does **not** set Alertmanager's `alertmanager_heartbeat_url`.

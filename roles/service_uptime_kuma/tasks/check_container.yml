@@ -1,0 +1,29 @@
+---
+- name: Read only the container state
+  ansible.builtin.command:
+    argv:
+      - docker
+      - inspect
+      - --format
+      - '{% raw %}{{.State.Status}}{% endraw %}'
+      - "{{ _uptime_kuma_check_name }}"
+  register: _uptime_kuma_inspect
+  until: _uptime_kuma_inspect.rc == 0 and _uptime_kuma_inspect.stdout | trim == 'running'
+  retries: "{{ _uptime_kuma_check_retries | default(1) }}"
+  delay: 5
+  changed_when: false
+  failed_when: false
+  check_mode: false # Docker inspect is read-only.
+  no_log: true # Docker errors may contain sensitive daemon details.
+
+- name: Require the container to be running
+  ansible.builtin.assert:
+    that:
+      - _uptime_kuma_inspect.rc == 0
+      - _uptime_kuma_inspect.stdout | trim == 'running'
+    fail_msg: >-
+      Container {{ _uptime_kuma_check_name }} state:
+      {{ (_uptime_kuma_inspect.stdout | trim) if _uptime_kuma_inspect.rc == 0
+         and (_uptime_kuma_inspect.stdout | trim) in ['created', 'restarting', 'running', 'removing', 'paused', 'exited', 'dead']
+         else 'missing or inspect failed' }}; expected running.
+    quiet: true

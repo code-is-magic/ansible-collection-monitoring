@@ -13,6 +13,13 @@ argument_specs:
     version_added: '1.0'
     author: Collection maintainers
     options:
+      uptime_kuma_required_containers:
+        description:
+          - Other containers that must be running before and after deployment.
+        type: list
+        required: false
+        default: []
+        elements: str
       uptime_kuma_container_name:
         description:
           - Container name.

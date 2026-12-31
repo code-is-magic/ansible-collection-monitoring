@@ -1,0 +1,20 @@
+---
+- name: Exercise the container guard
+  block:
+    - name: Inspect the selected container
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../../tasks/check_container.yml"
+      vars:
+        _uptime_kuma_check_name: "{{ item.name }}"
+        _uptime_kuma_check_retries: "{{ item.retries | default(1) }}"
+    - name: Record success
+      ansible.builtin.set_fact:
+        _container_result: passed
+  rescue:
+    - name: Record the failure message
+      ansible.builtin.set_fact:
+        _container_result: "{{ ansible_failed_result.msg | default('unexpected failure') }}"
+- name: Check the container guard result
+  ansible.builtin.assert:
+    that:
+      - "(item.state == 'passed' and _container_result == 'passed') or (item.state != 'passed' and item.name in _container_result and item.state in _container_result)"
+    quiet: true

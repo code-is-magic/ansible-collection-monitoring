@@ -60,6 +60,14 @@ argument_specs = ArgumentSpecs(
                         "Grafana DB role password (from a secret store; placeholder rejected)."
                     ],
                 ),
+                "grafana_dashboards": OptionSpec(
+                    type="list",
+                    elements="str",
+                    required=False,
+                    default=[],
+                    choices=["logs", "svc-radarr", "svc-sonarr", "svc-prowlarr", "svc-sabnzbd", "truenas-storage"],
+                    description=["Bundled dashboards to provision by name, alongside grafana_dashboards_src."],
+                ),
                 "grafana_dashboards_src": OptionSpec(
                     type="str",
                     required=False,

@@ -15,6 +15,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 - `config_alerts` and `config_log_alerts` offer optional named alert rule sets with configurable expressions and annotations.
 - Named rule sets preserve alert details in summaries and accept optional per-alert hints.
+- `config_metrics`: the optional `verify_target` entrypoint waits for a scrape pool or an exact target to be up, including in check mode.
+- `service_uptime_kuma`: verify the container and HTTP endpoint after deployment and optionally guard neighbouring containers before and after it.
+- `service_grafana`: opt-in bundled dashboards can be provisioned alongside caller dashboards.
 
 ## [1.5.1] — 2026-12-30
 

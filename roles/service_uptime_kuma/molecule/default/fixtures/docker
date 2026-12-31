@@ -1,0 +1,11 @@
+#!/bin/sh
+# Stand-in for the read-only `docker inspect` used by this scenario; the container name comes last.
+for name in "$@"; do :; done
+case "$name" in
+  running) echo running ;;
+  stopped) echo exited ;;
+  starting) # restarting on the first call, running on the next
+    marker="${TMPDIR:-/tmp}/molecule-uptime-kuma-starting"
+    if [ -e "$marker" ]; then rm "$marker"; echo running; else : > "$marker"; echo restarting; fi ;;
+  *) exit 1 ;;
+esac
