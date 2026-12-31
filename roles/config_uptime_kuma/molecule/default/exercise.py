@@ -105,10 +105,25 @@ require(rc != 0 and 'the newly minted key was deleted' in out, 'a failed store w
 require(json.loads(state.read_text())['next_id'] > json.loads(before)['next_id'], 'the failing case never minted a key')
 require(live_keys() == [] and not store.exists(), 'a failed store left a key behind')
 results['key-store-fails'] = recap
-rc, out, recap = run('key-store-ignored', playbook='key_case.yml')
-require(rc != 0 and 'the newly minted key was deleted' in out, 'an unwritten store was not noticed')
-require(live_keys() == [] and not store.exists(), 'an unwritten store left a key behind')
-results['key-store-ignored'] = recap
+store.write_text('')
+rc, out, recap = run('key-store-empty', playbook='key_case.yml')
+require(rc != 0 and 'the newly minted key was deleted' in out, 'an empty existing item was not noticed')
+require(live_keys() == [] and store.read_text() == '', 'an empty existing item left a key behind')
+results['key-store-empty'] = recap
+store.unlink()
+rc, out, recap = run('key-read-fails', playbook='key_case.yml')
+require(rc != 0 and 'so it was kept' in out, 'an unconfirmed key was not reported')
+require(len(live_keys()) == 1 and store.read_text() == f"uk{live_keys()[0]['id']}_fixture-minted-key",
+        'a stored key was deleted because it could not be read back')
+results['key-read-fails'] = recap
+before = state.read_bytes()
+rc, out, recap = run('key-after-read-fails', playbook='key_case.yml')
+require(rc == 0 and state.read_bytes() == before, 'the next run did not accept the stored key')
+results['key-after-read-fails'] = recap
+store.unlink()
+live = json.loads(state.read_text())
+live['api_keys'] = []
+state.write_text(json.dumps(live, sort_keys=True))
 rc, out, recap = run('key-create', playbook='key_case.yml')
 require(rc == 0 and len(live_keys()) == 1, 'the key was not minted after an earlier failure')
 require(store.read_text() == f"uk{live_keys()[0]['id']}_fixture-minted-key", 'the stored key is not the live key')

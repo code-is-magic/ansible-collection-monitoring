@@ -96,11 +96,53 @@
       ansible.builtin.assert:
         that: >-
           lookup('richard_lynch.common.onepassword_cached', config_uptime_kuma_metrics_key_title, field='password',
-          vault=config_uptime_kuma_metrics_key_vault, missing='empty', refresh=true)
+          vault=config_uptime_kuma_metrics_key_vault, refresh=true)
           == (_config_uptime_kuma_minted.stdout | from_json).key
         quiet: true
       no_log: true
   rescue:
+    # Consumers read the key from the store. Delete it only when the store is known not to hold it:
+    # a failed read says nothing.
+    - name: Assume the key was published until the store says otherwise
+      ansible.builtin.set_fact:
+        _config_uptime_kuma_published: true
+
+    - name: Find out whether the store holds the minted key
+      when: _config_uptime_kuma_minted.rc | default(1) == 0
+      block:
+        - name: List secret items after the failure
+          ansible.builtin.include_role:
+            name: richard_lynch.common.secrets_manager
+            apply:
+              no_log: true  # The included role handles secret values or item names.
+          vars:
+            secrets_manager_action: list
+            secrets_manager_list_tag: ""
+            secrets_manager_vault: "{{ config_uptime_kuma_metrics_key_vault }}"
+          no_log: true
+
+        - name: Compare the stored value with the minted key
+          ansible.builtin.set_fact:
+            _config_uptime_kuma_published: >-
+              {{ config_uptime_kuma_metrics_key_title in secrets_manager_list_out
+                 and lookup('richard_lynch.common.onepassword_cached', config_uptime_kuma_metrics_key_title,
+                            field='password', vault=config_uptime_kuma_metrics_key_vault, refresh=true)
+                     == (_config_uptime_kuma_minted.stdout | from_json).key }}
+          no_log: true
+      rescue:
+        - name: Say that the store could not be read
+          ansible.builtin.debug:
+            msg: The secret store could not be read after the failure, so the minted key is kept.
+
+    - name: Fail but keep a key that may be published
+      ansible.builtin.fail:
+        msg: >-
+          The minted metrics key may be in the secret store but could not be confirmed, so it was kept.
+          Run the role again. If it then reports an active key without a stored copy, remove that key in Kuma.
+      when:
+        - _config_uptime_kuma_minted.rc | default(1) == 0
+        - _config_uptime_kuma_published | bool
+
     - name: Delete the newly minted key after a storage failure
       ansible.builtin.command:
         argv:
