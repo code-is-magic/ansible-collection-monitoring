@@ -23,10 +23,12 @@ Both take `richard_lynch.common`'s connection options (`url`, optional `token`, 
 | ---- | ----------- |
 | `apprise_notify_config` | Configure an Apprise config-id with HA / email / Slack targets |
 | `config_alerts` | Install one owner's Prometheus alert rules into the shared rules directory |
+| `config_grafana_service_account` | Keep a Grafana service account and its token in the secret store, replacing a token before revoking it |
 | `config_log_alerts` | Install one owner's Loki LogQL alert rules into the ruler's tenant directory |
 | `config_log_backfill` | Backfill historical log files into Loki at their original timestamps |
 | `config_logs` | Register one owner's custom log sources as an Alloy drop-in config file |
 | `config_metrics` | Register one owner's Prometheus scrape targets via file-based service discovery |
+| `config_uptime_kuma` | Reconcile Uptime Kuma monitors and notification channels, and mint its metrics key |
 | `service_alert_manager` | Deploy Prometheus Alertmanager routing to Apprise, with an external heartbeat |
 | `service_alloy` | Installs Grafana Alloy |
 | `service_apprise` | Deploy the Apprise notification API, optionally behind Traefik |
@@ -45,7 +47,7 @@ Galaxy v3 group as the only server. Use read-only access and keep credentials
 out of the project. Run this command once the release is available there.
 
 ```sh
-ansible-galaxy collection install richard_lynch.monitoring:1.5.1
+ansible-galaxy collection install richard_lynch.monitoring:1.6.0
 ```
 
 To pin the collection in `requirements.yml`, use
@@ -53,7 +55,7 @@ To pin the collection in `requirements.yml`, use
 ```yaml
 collections:
   - name: richard_lynch.monitoring
-    version: "1.5.1"
+    version: "1.6.0"
 ```
 
 To use public Ansible Galaxy instead, choose it explicitly as the only server.
@@ -63,7 +65,7 @@ Stop on a checksum mismatch.
 
 ### Recover from GitHub Releases
 
-From the GitHub release tagged `v1.5.1`, download `richard_lynch-monitoring-1.5.1.tar.gz`
+From the GitHub release tagged `v1.6.0`, download `richard_lynch-monitoring-1.6.0.tar.gz`
 and `SHA256SUMS` into an empty directory. Use the collection asset, never a source
 archive. Compare the SHA-256 with your independently reviewed release pin.
 The checksum file alone only checks the download.
@@ -77,7 +79,7 @@ With an empty collection path, run
 ```sh
 sha256sum --check --strict SHA256SUMS &&
 ansible-galaxy collection install --offline -p ./collections \
-  ./richard_lynch-monitoring-1.5.1.tar.gz \
+  ./richard_lynch-monitoring-1.6.0.tar.gz \
   ./community-docker-5.0.3.tar.gz \
   ./community-general-13.5.2.tar.gz \
   ./community-library_inventory_filtering_v1-1.1.5.tar.gz \

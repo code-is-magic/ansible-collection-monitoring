@@ -11,20 +11,17 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.6.0] — 2026-12-31
+
 ### Added
 
-- `config_alerts` and `config_log_alerts` offer optional named alert rule sets with configurable expressions and annotations.
-- Named rule sets preserve alert details in summaries and accept optional per-alert hints.
+- `config_alerts` and `config_log_alerts`: opt-in named rule sets (17 rules) with options for names, thresholds and per-alert hints.
 - `config_metrics`: the optional `verify_target` entrypoint waits for a scrape pool or an exact target to be up, including in check mode.
-- `service_uptime_kuma`: verify the container and HTTP endpoint after deployment and optionally guard neighbouring containers before and after it.
+- `config_grafana_service_account`: new role that keeps a Grafana service account token in the secret store. Old tokens are revoked only after the stored replacement authenticates.
+- `config_uptime_kuma`: new role that reconciles one Kuma instance's monitors and notification channels, and mints its metrics API key.
+- `service_alert_manager`: the optional `prove_delivery` entrypoint sends synthetic alerts to prove delivery and inhibition. Its notification counters cover the whole integration and can include unrelated traffic.
 - `service_grafana`: opt-in bundled dashboards can be provisioned alongside caller dashboards.
-- `config_uptime_kuma`: reconcile one Kuma instance and provision its metrics API key.
-- `config_uptime_kuma`: customize alert labels and text, and report safe reconciliation validation errors.
-
-- `config_uptime_kuma`: exercise reconciliation, check mode, failures and idempotence offline.
-- `config_uptime_kuma`: protect credential transport, validate definitions and duplicate names before changes, and roll back a minted key if storage fails.
-- `config_grafana_service_account` manages and verifies a Grafana service account token, authenticating a stored replacement before revoking other tokens. Token names receive a UTC timestamp suffix.
-- `service_alert_manager` offers an explicit synthetic delivery and inhibition proof. Its notification counters are integration-wide and can include unrelated traffic.
+- `service_uptime_kuma`: verify the container and HTTP endpoint after deployment and optionally guard neighbouring containers before and after it.
 
 ### Changed
 
