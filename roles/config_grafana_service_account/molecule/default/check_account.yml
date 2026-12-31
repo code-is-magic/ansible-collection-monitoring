@@ -1,0 +1,8 @@
+---
+# Run by converge.yml with --check: only a real check run sets ansible_check_mode.
+- name: Run the account role in check mode
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Run account role
+      ansible.builtin.include_tasks: _run_role.yml

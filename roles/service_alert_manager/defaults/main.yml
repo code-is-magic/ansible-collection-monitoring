@@ -83,3 +83,17 @@ alertmanager_heartbeat_mtls_enabled: false
 # non-empty before rendering anything when alertmanager_heartbeat_mtls_enabled is true.
 alertmanager_heartbeat_mtls_cert: ""
 alertmanager_heartbeat_mtls_key: ""
+
+# Explicit prove_delivery entrypoint only.
+alertmanager_proof_url: "http://127.0.0.1:9093"
+alertmanager_proof_alertname: UptimeKumaMonitorDown
+alertmanager_proof_service_label: service_name
+alertmanager_proof_site_label: site
+alertmanager_proof_parent: proof-parent
+alertmanager_proof_child: proof-child
+alertmanager_proof_other_child: proof-child-other
+alertmanager_proof_site: proof
+alertmanager_proof_other_site: proof-other
+alertmanager_proof_severity: info
+alertmanager_proof_wait_seconds: 50
+alertmanager_proof_integration: webhook

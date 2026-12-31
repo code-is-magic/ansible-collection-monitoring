@@ -1,0 +1,29 @@
+---
+# AUTO-GENERATED defaults resolver — DO NOT EDIT.
+# Source of truth: roles/config_grafana_service_account/meta/argument_specs.py
+
+- name: Resolve declared options over their generated defaults
+  ansible.builtin.set_fact:
+    grafana_service_account_api_url: "{{ grafana_service_account_api_url | default(grafana_service_account_api_url__default) }}"
+    grafana_service_account_admin_user: "{{ grafana_service_account_admin_user | default(grafana_service_account_admin_user__default) }}"
+    grafana_service_account_name: "{{ grafana_service_account_name | default(grafana_service_account_name__default) }}"
+    grafana_service_account_role: "{{ grafana_service_account_role | default(grafana_service_account_role__default) }}"
+    grafana_service_account_token_name: "{{ grafana_service_account_token_name | default(grafana_service_account_token_name__default) }}"
+    grafana_service_account_secret_title: "{{ grafana_service_account_secret_title | default(grafana_service_account_secret_title__default) }}"
+    grafana_service_account_secret_purpose: "{{ grafana_service_account_secret_purpose | default(grafana_service_account_secret_purpose__default) }}"
+  when: not (_config_grafana_service_account__argspec_resolved | default(false))
+
+- name: Rebind defaults on a repeat call
+  ansible.builtin.set_fact:
+    grafana_service_account_api_url: "{{ grafana_service_account_api_url__default }}"
+    grafana_service_account_admin_user: "{{ grafana_service_account_admin_user__default }}"
+    grafana_service_account_name: "{{ grafana_service_account_name__default }}"
+    grafana_service_account_role: "{{ grafana_service_account_role__default }}"
+    grafana_service_account_token_name: "{{ grafana_service_account_token_name__default }}"
+    grafana_service_account_secret_title: "{{ grafana_service_account_secret_title__default }}"
+    grafana_service_account_secret_purpose: "{{ grafana_service_account_secret_purpose__default }}"
+  when: _config_grafana_service_account__argspec_resolved | default(false)
+
+- name: Record option resolution
+  ansible.builtin.set_fact:
+    _config_grafana_service_account__argspec_resolved: true

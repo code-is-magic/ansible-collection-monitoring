@@ -174,6 +174,23 @@ argument_specs = ArgumentSpecs(
                     ],
                 ),
             },
-        )
+        ),
+        "prove_delivery": ArgumentSpec(
+            short_description="Prove delivery and inhibition with synthetic alerts",
+            version_added="1.0", author=DEFAULT_AUTHOR, options={
+                'alertmanager_proof_url': OptionSpec(type='str', required=False, description=['Alertmanager API and metrics base URL.']),
+                'alertmanager_proof_alertname': OptionSpec(type='str', required=False, description=['Alert name matched by the inhibition rules.']),
+                'alertmanager_proof_service_label': OptionSpec(type='str', required=False, description=['Label containing the service name.']),
+                'alertmanager_proof_site_label': OptionSpec(type='str', required=False, description=['Label used for inhibition equality.']),
+                'alertmanager_proof_parent': OptionSpec(type='str', required=False, description=['Service name matching the inhibition source.']),
+                'alertmanager_proof_child': OptionSpec(type='str', required=False, description=['Service name matching the inhibition target.']),
+                'alertmanager_proof_other_child': OptionSpec(type='str', required=False, description=['Target service on a different site.']),
+                'alertmanager_proof_site': OptionSpec(type='str', required=False, description=['Synthetic site value.']),
+                'alertmanager_proof_other_site': OptionSpec(type='str', required=False, description=['Different synthetic site value.']),
+                'alertmanager_proof_severity': OptionSpec(type='str', required=False, description=['Severity of synthetic alerts.']),
+                'alertmanager_proof_wait_seconds': OptionSpec(type='int', required=False, description=['Seconds to wait for notification delivery.']),
+                'alertmanager_proof_integration': OptionSpec(type='str', required=False, description=['Alertmanager notification integration label.']),
+            },
+        ),
     }
 )

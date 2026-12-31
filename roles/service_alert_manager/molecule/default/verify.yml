@@ -265,4 +265,17 @@
           - _data.alerts[1].labels.alertname == 'PreflightFiringAlert'
           - _data.alerts[1].labels.severity == 'warning'
         fail_msg: "files/preflight/mixed-group.json no longer has the shape the pre-flight relies on."
-    - ansible.builtin.file: { path: "{{ render_dir }}", state: absent }
+
+- name: Verify the proof specification
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Read proof argument specification
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../../meta/argument_specs.yml"
+        name: spec
+    - name: Verify independently configurable matcher labels
+      ansible.builtin.assert:
+        that:
+          - spec.argument_specs.prove_delivery.options.alertmanager_proof_service_label.type == 'str'
+          - spec.argument_specs.prove_delivery.options.alertmanager_proof_site_label.type == 'str'

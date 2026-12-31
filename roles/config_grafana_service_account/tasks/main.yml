@@ -1,0 +1,335 @@
+---
+- name: Resolve declared options over their defaults
+  ansible.builtin.include_tasks: _resolve_defaults.yml
+
+- name: Validate account configuration
+  ansible.builtin.assert:
+    that:
+      - grafana_service_account_api_url is match('^https?://')
+      - grafana_service_account_admin_user | length > 0
+      - grafana_service_account_admin_password | length > 0
+      - grafana_service_account_name | length > 0
+      - grafana_service_account_token_name | length > 0
+      - grafana_service_account_secret_title | length > 0
+    fail_msg: Grafana account configuration is incomplete.
+  no_log: true  # Validation includes the administrator password.
+
+- name: Find the service account
+  ansible.builtin.uri:
+    url: "{{ grafana_service_account_api_url }}/api/serviceaccounts/search?query={{ grafana_service_account_name | urlencode }}&perpage=50"
+    force_basic_auth: true
+    url_username: "{{ grafana_service_account_admin_user }}"
+    url_password: "{{ grafana_service_account_admin_password }}"
+    return_content: true
+  register: _grafana_sa_search
+  check_mode: false  # This request only reads the account.
+  changed_when: false
+  no_log: true
+
+- name: Select matching accounts
+  ansible.builtin.set_fact:
+    _grafana_sa_matches: "{{ _grafana_sa_search.json.serviceAccounts | selectattr('name', 'equalto', grafana_service_account_name) | list }}"
+
+- name: Reject duplicate accounts
+  ansible.builtin.assert:
+    that: _grafana_sa_matches | length <= 1
+    fail_msg: Service account name is ambiguous.
+
+- name: Create the service account
+  ansible.builtin.uri:
+    url: "{{ grafana_service_account_api_url }}/api/serviceaccounts"
+    method: POST
+    force_basic_auth: true
+    url_username: "{{ grafana_service_account_admin_user }}"
+    url_password: "{{ grafana_service_account_admin_password }}"
+    body_format: json
+    body: {name: "{{ grafana_service_account_name }}", role: "{{ grafana_service_account_role }}", isDisabled: false}
+    status_code: [201]
+  when: _grafana_sa_matches | length == 0 and not ansible_check_mode
+  changed_when: true
+  no_log: true
+
+- name: Read the account back
+  ansible.builtin.uri:
+    url: "{{ grafana_service_account_api_url }}/api/serviceaccounts/search?query={{ grafana_service_account_name | urlencode }}&perpage=50"
+    force_basic_auth: true
+    url_username: "{{ grafana_service_account_admin_user }}"
+    url_password: "{{ grafana_service_account_admin_password }}"
+    return_content: true
+  register: _grafana_sa_now
+  check_mode: false  # Verify the actual server state.
+  changed_when: false
+  no_log: true
+  when: not ansible_check_mode or _grafana_sa_matches | length > 0
+
+- name: Verify the account role and enabled state
+  vars:
+    _matches: "{{ _grafana_sa_now.json.serviceAccounts | selectattr('name', 'equalto', grafana_service_account_name) | list }}"
+  ansible.builtin.assert:
+    that:
+      - _matches | length == 1
+      - _matches[0].role == grafana_service_account_role
+      - not (_matches[0].isDisabled | default(false))
+    fail_msg: Service account is missing, duplicated, disabled or has the wrong role.
+  when: not ansible_check_mode or _grafana_sa_matches | length > 0
+
+- name: List secret items to distinguish absence from lookup failure
+  ansible.builtin.include_role:
+    name: richard_lynch.common.secrets_manager
+    apply:
+      no_log: true  # The included role handles secret values or item names.
+  vars:
+    secrets_manager_action: list
+    secrets_manager_list_tag: ""
+  no_log: true
+
+- name: Record whether the secret exists
+  ansible.builtin.set_fact:
+    _grafana_sa_item_exists: "{{ grafana_service_account_secret_title in secrets_manager_list_out }}"
+    _grafana_sa_stored: ""
+  no_log: true
+
+- name: Read the existing secret
+  ansible.builtin.include_role:
+    name: richard_lynch.common.secrets_manager
+    apply:
+      no_log: true  # The included role handles secret values or item names.
+  vars:
+    secrets_manager_action: get
+    secrets_manager_title: "{{ grafana_service_account_secret_title }}"
+  when: _grafana_sa_item_exists
+  no_log: true
+
+- name: Remember the stored value
+  ansible.builtin.set_fact:
+    _grafana_sa_stored: "{{ secrets_manager_value_out }}"
+  when: _grafana_sa_item_exists
+  no_log: true
+
+- name: Check the stored token
+  ansible.builtin.uri:
+    url: "{{ grafana_service_account_api_url }}/api/user"
+    headers: {Authorization: "Bearer {{ _grafana_sa_stored }}"}
+    status_code: [200, 401]
+    return_content: true
+  register: _grafana_sa_token_check
+  check_mode: false  # Authentication is a read.
+  changed_when: false
+  no_log: true
+  when: _grafana_sa_stored | length > 0
+
+- name: Decide whether a replacement is needed
+  ansible.builtin.set_fact:
+    _grafana_sa_replace: >-
+      {{ _grafana_sa_matches | length == 0 or _grafana_sa_stored | length == 0
+         or (_grafana_sa_token_check.status | default(0)) != 200
+         or ((_grafana_sa_token_check.json.login | default('')) is not match('^sa-'))
+         or ((_grafana_sa_token_check.json.id | default('') | string) != (_grafana_sa_matches[0].id | default('') | string)) }}
+  no_log: true
+
+- name: Report planned changes in check mode
+  ansible.builtin.debug:
+    msg: "Would {{ 'create the account and ' if _grafana_sa_matches | length == 0 else '' }}{{ 'replace its token' if _grafana_sa_replace else 'keep the token' }}. Write verification requires a real run."
+  changed_when: _grafana_sa_replace | bool
+  when: ansible_check_mode
+
+- name: Replace a missing or invalid token
+  when: _grafana_sa_replace and not ansible_check_mode
+  block:
+    - name: Choose a unique token name
+      ansible.builtin.set_fact:
+        _grafana_sa_new_name: "{{ grafana_service_account_token_name }}-{{ now(utc=true, fmt='%Y%m%dT%H%M%S%fZ') }}"
+
+    - name: Mint a token
+      ansible.builtin.uri:
+        url: "{{ grafana_service_account_api_url }}/api/serviceaccounts/{{ _grafana_sa_now.json.serviceAccounts | selectattr('name', 'equalto', grafana_service_account_name) | map(attribute='id') | first }}/tokens"
+        method: POST
+        force_basic_auth: true
+        url_username: "{{ grafana_service_account_admin_user }}"
+        url_password: "{{ grafana_service_account_admin_password }}"
+        body_format: json
+        body: {name: "{{ _grafana_sa_new_name }}"}
+        return_content: true
+      register: _grafana_sa_new
+      changed_when: true
+      no_log: true
+
+    - name: Store and authenticate the replacement before revocation
+      block:
+        - name: Validate the minted token
+          ansible.builtin.assert:
+            that:
+              - _grafana_sa_new.json.key | default('') is match('^glsa_')
+              - _grafana_sa_new.json.id is defined
+              - _grafana_sa_new.json.id | string | length > 0
+            fail_msg: Grafana did not return a service account token and ID.
+          no_log: true
+
+        - name: Store the minted token
+          ansible.builtin.include_role:
+            name: richard_lynch.common.secrets_manager
+            apply:
+              no_log: true  # The included role handles secret values or item names.
+          vars:
+            secrets_manager_action: "{{ 'roll' if _grafana_sa_item_exists else 'generate' }}"
+            secrets_manager_title: "{{ grafana_service_account_secret_title }}"
+            secrets_manager_purpose: "{{ grafana_service_account_secret_purpose }}"
+            secrets_manager_value: "{{ _grafana_sa_new.json.key }}"
+          no_log: true
+
+        - name: Read the replacement from the secret store
+          ansible.builtin.include_role:
+            name: richard_lynch.common.secrets_manager
+            apply:
+              no_log: true  # The included role handles secret values or item names.
+          vars:
+            secrets_manager_action: get
+            secrets_manager_title: "{{ grafana_service_account_secret_title }}"
+          no_log: true
+
+        - name: Authenticate the stored replacement
+          ansible.builtin.uri:
+            url: "{{ grafana_service_account_api_url }}/api/user"
+            headers: {Authorization: "Bearer {{ secrets_manager_value_out }}"}
+            return_content: true
+          register: _grafana_sa_replacement_who
+          changed_when: false
+          no_log: true
+
+        - name: Verify the stored replacement identity
+          ansible.builtin.assert:
+            that:
+              - secrets_manager_value_out == _grafana_sa_new.json.key
+              - _grafana_sa_replacement_who.json.login is match('^sa-')
+              - (_grafana_sa_replacement_who.json.id | string) == ((_grafana_sa_now.json.serviceAccounts | selectattr('name', 'equalto', grafana_service_account_name) | map(attribute='id') | first) | string)
+            fail_msg: Stored replacement did not authenticate as the intended service account.
+          no_log: true
+      rescue:
+        - name: Find and revoke the unverified replacement
+          block:
+            - name: List tokens when Grafana omitted the replacement ID
+              ansible.builtin.uri:
+                url: "{{ grafana_service_account_api_url }}/api/serviceaccounts/{{ _grafana_sa_now.json.serviceAccounts | selectattr('name', 'equalto', grafana_service_account_name) | map(attribute='id') | first }}/tokens"
+                force_basic_auth: true
+                url_username: "{{ grafana_service_account_admin_user }}"
+                url_password: "{{ grafana_service_account_admin_password }}"
+                return_content: true
+              register: _grafana_sa_recovery_tokens
+              changed_when: false
+              no_log: true
+              when: _grafana_sa_new.json.id is not defined
+
+            - name: Identify the replacement to revoke
+              ansible.builtin.set_fact:
+                _grafana_sa_recovery_ids: "{{ [_grafana_sa_new.json.id] if _grafana_sa_new.json.id is defined else (_grafana_sa_recovery_tokens.json | selectattr('name', 'equalto', _grafana_sa_new_name) | map(attribute='id') | list) }}"
+              no_log: true
+
+            - name: Require one identifiable replacement
+              ansible.builtin.assert:
+                that: _grafana_sa_recovery_ids | length == 1
+                fail_msg: Cannot identify the unverified replacement token.
+              no_log: true
+
+            - name: Revoke the unverified replacement
+              ansible.builtin.uri:
+                url: "{{ grafana_service_account_api_url }}/api/serviceaccounts/{{ _grafana_sa_now.json.serviceAccounts | selectattr('name', 'equalto', grafana_service_account_name) | map(attribute='id') | first }}/tokens/{{ _grafana_sa_recovery_ids[0] }}"
+                method: DELETE
+                force_basic_auth: true
+                url_username: "{{ grafana_service_account_admin_user }}"
+                url_password: "{{ grafana_service_account_admin_password }}"
+              changed_when: true
+              no_log: true
+          rescue:
+            - name: Fail when replacement cleanup cannot be confirmed
+              ansible.builtin.fail:
+                msg: Replacement authentication failed and its revocation could not be confirmed. Old tokens were not revoked; inspect Grafana and the secret store.
+
+        - name: Fail after an unverified replacement
+          ansible.builtin.fail:
+            msg: Replacement token could not be stored and authenticated; old tokens were not revoked. Check the secret store and Grafana for recovery.
+
+    - name: List tokens after authenticating the replacement
+      ansible.builtin.uri:
+        url: "{{ grafana_service_account_api_url }}/api/serviceaccounts/{{ _grafana_sa_now.json.serviceAccounts | selectattr('name', 'equalto', grafana_service_account_name) | map(attribute='id') | first }}/tokens"
+        force_basic_auth: true
+        url_username: "{{ grafana_service_account_admin_user }}"
+        url_password: "{{ grafana_service_account_admin_password }}"
+        return_content: true
+      register: _grafana_sa_tokens
+      changed_when: false
+      no_log: true
+
+    - name: Revoke other account tokens
+      ansible.builtin.uri:
+        url: "{{ grafana_service_account_api_url }}/api/serviceaccounts/{{ _grafana_sa_now.json.serviceAccounts | selectattr('name', 'equalto', grafana_service_account_name) | map(attribute='id') | first }}/tokens/{{ item.id }}"
+        method: DELETE
+        force_basic_auth: true
+        url_username: "{{ grafana_service_account_admin_user }}"
+        url_password: "{{ grafana_service_account_admin_password }}"
+      loop: "{{ _grafana_sa_tokens.json }}"
+      when: item.id | string != _grafana_sa_new.json.id | string
+      changed_when: true
+      no_log: true
+
+    - name: Verify the superseded token is rejected
+      ansible.builtin.uri:
+        url: "{{ grafana_service_account_api_url }}/api/user"
+        headers: {Authorization: "Bearer {{ _grafana_sa_stored }}"}
+        status_code: [401]
+      changed_when: false
+      no_log: true
+      when: _grafana_sa_stored | length > 0
+
+- name: Verify the stored token
+  when: not ansible_check_mode
+  block:
+    - name: Read the stored copy
+      ansible.builtin.include_role:
+        name: richard_lynch.common.secrets_manager
+        apply:
+          no_log: true  # The included role handles secret values or item names.
+      vars:
+        secrets_manager_action: get
+        secrets_manager_title: "{{ grafana_service_account_secret_title }}"
+      no_log: true
+
+    - name: Authenticate the stored copy
+      ansible.builtin.uri:
+        url: "{{ grafana_service_account_api_url }}/api/user"
+        headers: {Authorization: "Bearer {{ secrets_manager_value_out }}"}
+        return_content: true
+      register: _grafana_sa_who
+      changed_when: false
+      no_log: true
+
+    - name: Verify a Viewer cannot write a dashboard
+      ansible.builtin.uri:
+        url: "{{ grafana_service_account_api_url }}/api/dashboards/db"
+        method: POST
+        headers: {Authorization: "Bearer {{ secrets_manager_value_out }}"}
+        body_format: json
+        body:
+          dashboard: {title: viewer-write-proof, panels: []}
+          overwrite: false
+        status_code: [401, 403]
+      changed_when: false
+      no_log: true
+      when: grafana_service_account_role == 'Viewer'
+
+    - name: Search dashboards with the stored token
+      ansible.builtin.uri:
+        url: "{{ grafana_service_account_api_url }}/api/search?type=dash-db&limit=100"
+        headers: {Authorization: "Bearer {{ secrets_manager_value_out }}"}
+        return_content: true
+      register: _grafana_sa_search_result
+      changed_when: false
+      no_log: true
+
+    - name: Verify service account authentication and dashboard visibility
+      ansible.builtin.assert:
+        that:
+          - _grafana_sa_who.json.login is match('^sa-')
+          - (_grafana_sa_who.json.id | string) == ((_grafana_sa_now.json.serviceAccounts | selectattr('name', 'equalto', grafana_service_account_name) | map(attribute='id') | first) | string)
+          - _grafana_sa_search_result.json | length > 0
+        fail_msg: Stored token cannot authenticate as a service account or see dashboards.
+      no_log: true

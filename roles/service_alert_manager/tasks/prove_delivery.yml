@@ -1,0 +1,130 @@
+---
+- name: Validate the proof configuration
+  ansible.builtin.assert:
+    that:
+      - alertmanager_proof_service_label is match('^[a-zA-Z_][a-zA-Z0-9_]*$')
+      - alertmanager_proof_site_label is match('^[a-zA-Z_][a-zA-Z0-9_]*$')
+      - alertmanager_proof_service_label not in ['alertname', 'instance', 'severity']
+      - alertmanager_proof_site_label not in ['alertname', 'instance', 'severity', alertmanager_proof_service_label]
+      - alertmanager_proof_parent != alertmanager_proof_child
+      - alertmanager_proof_parent != alertmanager_proof_other_child
+      - alertmanager_proof_child != alertmanager_proof_other_child
+      - alertmanager_proof_site != alertmanager_proof_other_site
+      - alertmanager_proof_wait_seconds | int > 0
+    fail_msg: Proof labels, values or wait duration are invalid.
+
+- name: Report proof in check mode
+  ansible.builtin.debug:
+    msg: Would fire synthetic alerts, check inhibition and delivery, and resolve them.
+  changed_when: true
+  when: ansible_check_mode
+
+- name: Run the active proof
+  when: not ansible_check_mode
+  block:
+    - name: Read the clock
+      ansible.builtin.command:
+        argv: [date, -u, '+%s']
+      register: _proof_clock
+      changed_when: false
+
+    - name: Assign a unique identity and construct the alerts
+      ansible.builtin.set_fact:
+        _proof_id: "alerting-proof-{{ now(utc=true, fmt='%Y%m%d%H%M%S%f') }}"
+        _proof_alerts: []
+        _proof_starts: "{{ '%Y-%m-%dT%H:%M:%SZ' | strftime(_proof_clock.stdout | int, utc=true) }}"
+        _proof_ends: "{{ '%Y-%m-%dT%H:%M:%SZ' | strftime((_proof_clock.stdout | int) + 600 + (alertmanager_proof_wait_seconds | int), utc=true) }}"
+
+    - name: Assemble the synthetic alerts
+      ansible.builtin.set_fact:
+        _proof_alerts: "{{ (_proof_alerts | default([])) + [{'labels': _labels, 'annotations': {'summary': item.summary, 'description': 'Synthetic delivery proof; this alert resolves automatically.'}, 'startsAt': _proof_starts, 'endsAt': _proof_ends}] }}"
+      vars:
+        _labels: "{{ {'alertname': alertmanager_proof_alertname, 'severity': alertmanager_proof_severity, 'instance': _proof_id} | combine({alertmanager_proof_service_label: item.service, alertmanager_proof_site_label: item.site}) }}"
+      loop:
+        - {service: "{{ alertmanager_proof_parent }}", site: "{{ alertmanager_proof_site }}", summary: 'PROOF: synthetic parent'}
+        - {service: "{{ alertmanager_proof_child }}", site: "{{ alertmanager_proof_site }}", summary: 'PROOF: child must be inhibited'}
+        - {service: "{{ alertmanager_proof_other_child }}", site: "{{ alertmanager_proof_other_site }}", summary: 'PROOF: child must not be inhibited'}
+
+    - name: Read delivery counters before the proof
+      ansible.builtin.uri:
+        url: "{{ alertmanager_proof_url }}/metrics"
+        return_content: true
+      register: _proof_before
+      changed_when: false
+
+    - name: Post and verify alerts, then resolve them even on failure
+      block:
+        - name: Fire synthetic alerts
+          ansible.builtin.uri:
+            url: "{{ alertmanager_proof_url }}/api/v2/alerts"
+            method: POST
+            body_format: json
+            body: "{{ _proof_alerts }}"
+            status_code: [200]
+          changed_when: true
+
+        - name: Read alerts with their inhibition state
+          ansible.builtin.uri:
+            url: "{{ alertmanager_proof_url }}/api/v2/alerts?active=true&inhibited=true&silenced=false"
+            return_content: true
+          register: _proof_read
+          until: "(_proof_read.json | selectattr('labels.instance', 'equalto', _proof_id) | list | length) == 3"
+          retries: 10
+          delay: 2
+          changed_when: false
+
+        - name: Verify inhibition in both directions
+          vars:
+            _proof_statuses: "{{ dict(_proof_read.json | selectattr('labels.instance', 'equalto', _proof_id) | map(attribute='labels.' ~ alertmanager_proof_service_label) | zip(_proof_read.json | selectattr('labels.instance', 'equalto', _proof_id) | map(attribute='status'))) }}"
+          ansible.builtin.assert:
+            that:
+              - _proof_statuses[alertmanager_proof_child].state == 'suppressed'
+              - _proof_statuses[alertmanager_proof_child].inhibitedBy | length == 1
+              - _proof_statuses[alertmanager_proof_other_child].state == 'active'
+              - _proof_statuses[alertmanager_proof_parent].state == 'active'
+            fail_msg: Synthetic alert inhibition did not match the expected behavior.
+
+        - name: Wait for notifications
+          ansible.builtin.pause:
+            seconds: "{{ alertmanager_proof_wait_seconds }}"
+
+        - name: Read delivery counters after the proof
+          ansible.builtin.uri:
+            url: "{{ alertmanager_proof_url }}/metrics"
+            return_content: true
+          register: _proof_after
+          changed_when: false
+
+        - name: Verify notification counters
+          vars:
+            _sent_pattern: '(?m)^alertmanager_notifications_total\{integration="{{ alertmanager_proof_integration | regex_escape }}"\} (\S+)'
+            _fail_pattern: '(?m)^alertmanager_notifications_failed_total\{integration="{{ alertmanager_proof_integration | regex_escape }}",reason="[^"]*"\} (\S+)'
+            _sent0: "{{ _proof_before.content | regex_findall(_sent_pattern) }}"
+            _sent1: "{{ _proof_after.content | regex_findall(_sent_pattern) }}"
+            _fail0: "{{ _proof_before.content | regex_findall(_fail_pattern) | map('float') | sum }}"
+            _fail1: "{{ _proof_after.content | regex_findall(_fail_pattern) | map('float') | sum }}"
+          ansible.builtin.assert:
+            that:
+              - _sent0 | length <= 1
+              - _sent1 | length == 1
+              - (_sent1[0] | float) - (_sent0 | first | default(0) | float) >= 2
+              - (_fail1 | float) - (_fail0 | float) == 0
+            fail_msg: Integration-wide delivery counters did not show two notifications without failures; unrelated notifications can satisfy this check.
+            success_msg: Integration-wide counters increased; unrelated notifications may have contributed, so confirm receiver arrival separately.
+      always:
+        - name: Read the clock for resolution
+          ansible.builtin.command:
+            argv: [date, -u, '+%s']
+          register: _proof_resolve_clock
+          changed_when: false
+
+        - name: Resolve the synthetic alerts
+          ansible.builtin.uri:
+            url: "{{ alertmanager_proof_url }}/api/v2/alerts"
+            method: POST
+            body_format: json
+            body: "{{ _proof_alerts | map('combine', {'endsAt': _resolve_at}) | list }}"
+            status_code: [200]
+          vars:
+            _resolve_at: "{{ '%Y-%m-%dT%H:%M:%SZ' | strftime(_proof_resolve_clock.stdout | int, utc=true) }}"
+          changed_when: true
