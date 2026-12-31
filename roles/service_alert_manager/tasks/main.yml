@@ -97,8 +97,16 @@
       - /etc/alertmanager/config/alertmanager.yml
   register: _am_checkconfig
   changed_when: false
-  failed_when: _am_checkconfig.rc != 0
+  failed_when: false # the next task reports it
   when: not ansible_check_mode # a preview wrote no config to check
+  no_log: true # an error can quote the heartbeat's URL, which carries its token
+
+- name: Fail when Alertmanager could not load the config
+  ansible.builtin.fail:
+    msg: "{{ (_am_checkconfig.stdout ~ '\n' ~ _am_checkconfig.stderr) | regex_replace('https?://\\S+', '[URL]') }}"
+  when:
+    - not ansible_check_mode
+    - _am_checkconfig.rc != 0
 
 - name: PRE-FLIGHT — render each notification template against sample alerts
   ansible.builtin.command:

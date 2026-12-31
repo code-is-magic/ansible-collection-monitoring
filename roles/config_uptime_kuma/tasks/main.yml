@@ -67,7 +67,9 @@
     fail_msg: "Monitor '{{ item.name }}' has an empty request header."
     quiet: true
   loop: "{{ _config_uptime_kuma_monitors | selectattr('headers', 'defined') | selectattr('headers', 'mapping') }}"
-  when: item.state | default('present') != 'absent'
+  when:
+    - item.state | default('present') != 'absent'
+    - item.type | default('') in ['http', 'keyword'] # the types that send them
   loop_control:
     label: "{{ item.name }}"
   no_log: true

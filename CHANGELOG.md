@@ -15,12 +15,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- `apprise_notify_config`: compares with the config Apprise holds and pushes only a difference; a preview says whether it would push.
+- `apprise_notify_config`: compares with the config Apprise holds and pushes only a difference (always, if it can't read that config); a preview says whether it would push.
 - `textfile_exporters`: runs an exporter only after a change or when it has no output, so a repeat run changes nothing.
 
 ### Fixed
 
 - A preview (`--check`) no longer fails on what it did not deploy: `service_alert_manager`, `service_homepage`, `textfile_exporters`, `config_metrics`.
+- `service_alert_manager`: a failed config check no longer prints URLs, which can carry a token.
 - `config_uptime_kuma`: refuses an empty request header instead of replacing a working credential with it.
 
 ## [1.6.1] — 2026-12-31
