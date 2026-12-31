@@ -16,10 +16,11 @@ ROOT = Path(__file__).resolve().parents[3]
 SECRET = 'fixture-hunter2'  # secret-scan:allow - made up, so the tests can look for it in the output
 
 DOCKER = {
-    # docker exec -i <container> sh -c <script>
+    # docker exec -i <container> sh -c <script>. Input is always read to its end: Ansible stops on a
+    # broken pipe, and would leave before the script has cleaned up.
     'works': 'shift 3; exec "$@"',
-    'copy lost': 'shift 3; exec "$@" < /dev/null',
-    'copy cut short': 'shift 3; head -c 40 | "$@"',
+    'copy lost': 'shift 3; cat > /dev/null; exec "$@" < /dev/null',
+    'copy cut short': 'shift 3; { head -c 40; cat > /dev/null; } | "$@"',
     'no container': 'echo "Error response from daemon: No such container: $3" >&2; exit 1',
 }
 # Like the real one: a scrape_config_files entry that matches no file is accepted.
