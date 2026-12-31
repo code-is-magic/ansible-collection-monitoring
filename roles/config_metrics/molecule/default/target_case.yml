@@ -1,0 +1,31 @@
+---
+- name: Exercise target verification
+  block:
+    - name: Run the real verification entrypoint
+      ansible.builtin.include_role:
+        name: config_metrics
+        tasks_from: verify_target
+        apply:
+          check_mode: "{{ item.check | default(false) }}"
+      vars:
+        config_metrics_target_prometheus_url: "http://127.0.0.1:{{ _target_port }}"
+        config_metrics_target_scrape_pool: "{{ item.pool }}"
+        config_metrics_target_scrape_url: "{{ item.url | default('') }}"
+        config_metrics_target_retries: 1
+        config_metrics_target_delay: 0
+    - name: Record a passing check
+      ansible.builtin.set_fact:
+        _target_result: passed
+  rescue:
+    - name: Record the diagnostic
+      ansible.builtin.set_fact:
+        _target_result: "{{ ansible_failed_result.msg | default('unexpected failure') }}"
+
+- name: Check the expected outcome and redaction
+  ansible.builtin.assert:
+    that:
+      - "(item.expected == 'passed' and _target_result == 'passed') or (item.expected != 'passed' and item.expected in _target_result)"
+      - "'fixture-secret' not in _target_result"
+      - "item.pool != 'down' or item.expected == 'passed' or ('down' in _target_result and '[redacted URL]' in _target_result)"
+    fail_msg: "Target verification case {{ item.pool }} did not produce the expected safe result."
+    quiet: true

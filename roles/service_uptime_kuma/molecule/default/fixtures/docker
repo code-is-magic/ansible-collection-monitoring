@@ -1,0 +1,8 @@
+#!/bin/sh
+# Stand-in for the read-only `docker inspect` used by this scenario; the container name comes last.
+for name in "$@"; do :; done
+case "$name" in
+  running) echo running ;;
+  stopped) echo exited ;;
+  *) exit 1 ;;
+esac

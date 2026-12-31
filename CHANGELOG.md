@@ -11,6 +11,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `config_metrics`: the optional `verify_target` entrypoint waits for a scrape pool or an exact target to be up, including in check mode.
+- `service_uptime_kuma`: verify the container and HTTP endpoint after deployment and optionally guard neighbouring containers before and after it.
+
 ## [1.5.1] — 2026-12-30
 
 ### Changed

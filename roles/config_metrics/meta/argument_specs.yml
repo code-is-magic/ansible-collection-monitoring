@@ -161,3 +161,38 @@ argument_specs:
         type: int
         required: false
         default: 12
+  verify_target:
+    short_description: Wait for Prometheus targets to be up
+    version_added: '1.0'
+    author: Collection maintainers
+    options:
+      config_metrics_target_prometheus_url:
+        description:
+          - Prometheus base URL; may contain credentials.
+        type: str
+        required: true
+        no_log: true
+      config_metrics_target_scrape_pool:
+        description:
+          - Scrape pool to inspect.
+        type: str
+        required: true
+      config_metrics_target_scrape_url:
+        description:
+          - Exact scrape URL; empty selects the entire pool. May contain credentials.
+        type: str
+        required: false
+        default: ''
+        no_log: true
+      config_metrics_target_retries:
+        description:
+          - Number of API attempts.
+        type: int
+        required: false
+        default: 12
+      config_metrics_target_delay:
+        description:
+          - Seconds between API attempts.
+        type: int
+        required: false
+        default: 10

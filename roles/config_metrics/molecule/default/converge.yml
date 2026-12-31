@@ -218,6 +218,9 @@
           - "'authorization' not in _cmj_job"
         quiet: true
 
+    - name: Exercise target verification with a local API
+      ansible.builtin.include_tasks: target_cases.yml
+
     - name: Hand the results to verify.yml
       # set_fact does not cross molecule's converge/verify playbook boundary; a file does.
       ansible.builtin.copy:

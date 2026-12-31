@@ -1,0 +1,19 @@
+---
+- name: Check the Kuma container
+  ansible.builtin.include_tasks: check_container.yml
+  vars:
+    _uptime_kuma_check_name: "{{ uptime_kuma_container_name }}"
+
+- name: Resolve the Kuma HTTP endpoint
+  ansible.builtin.include_tasks: resolve_health_url.yml
+
+- name: Wait for the Kuma HTTP endpoint
+  ansible.builtin.uri:
+    url: "{{ _uptime_kuma_health_url }}"
+    status_code: [200, 302]
+    use_proxy: false
+  register: _uptime_kuma_http
+  until: _uptime_kuma_http.status | default(0) in [200, 302]
+  retries: 12
+  delay: 5
+  changed_when: false

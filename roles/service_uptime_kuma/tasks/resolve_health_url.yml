@@ -1,0 +1,12 @@
+---
+- name: Select the address and port of the Kuma endpoint
+  vars:
+    _kuma_address: >-
+      {{ '127.0.0.1' if uptime_kuma_network_mode == 'host' or uptime_kuma_bind_address == '0.0.0.0'
+         else '::1' if uptime_kuma_bind_address in ['::', '[::]']
+         else uptime_kuma_bind_address[1:-1] if uptime_kuma_bind_address.startswith('[') and uptime_kuma_bind_address.endswith(']')
+         else uptime_kuma_bind_address }}
+    _kuma_url_address: "{{ '[' ~ _kuma_address ~ ']' if ':' in _kuma_address else _kuma_address }}"
+    _kuma_port: "{{ 3001 if uptime_kuma_network_mode == 'host' else uptime_kuma_host_port }}"
+  ansible.builtin.set_fact:
+    _uptime_kuma_health_url: "http://{{ _kuma_url_address }}:{{ _kuma_port }}/"

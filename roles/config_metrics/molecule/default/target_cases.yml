@@ -1,0 +1,36 @@
+---
+- name: Remove any stale target port file
+  ansible.builtin.file:
+    path: "{{ _tmp }}/targets.port"
+    state: absent
+- name: Start the local targets API
+  ansible.builtin.command:
+    argv: ["{{ ansible_playbook_python }}", "{{ playbook_dir }}/fixtures/targets.py", "{{ _tmp }}/targets.port"]
+  async: 90
+  poll: 0
+  register: _target_server
+  changed_when: false
+- name: Wait for the local targets API
+  ansible.builtin.wait_for:
+    path: "{{ _tmp }}/targets.port"
+    timeout: 15
+- name: Read the target API port
+  ansible.builtin.slurp:
+    src: "{{ _tmp }}/targets.port"
+  register: _target_port_file
+- name: Set the target API port
+  ansible.builtin.set_fact:
+    _target_port: "{{ _target_port_file.content | b64decode | int }}"
+- name: Test target selection and failures
+  ansible.builtin.include_tasks: target_case.yml
+  loop:
+    - {pool: up, expected: passed}
+    - {pool: down, expected: '2 target(s) matched'}
+    - {pool: empty, expected: '0 target(s) matched'}
+    - {pool: down, url: 'http://example.com/a', expected: passed}
+    - {pool: up, check: true, expected: passed}
+- name: Remove the target server async record
+  ansible.builtin.async_status:
+    jid: "{{ _target_server.ansible_job_id }}"
+    mode: cleanup
+  changed_when: false

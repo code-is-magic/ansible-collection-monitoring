@@ -82,6 +82,23 @@ and `tasks/_argspec_guards.yml` are generated from it.
 
 ## Testing
 
+The `verify_target` entrypoint reads Prometheus even in check mode. It requires
+`config_metrics_target_prometheus_url` and `config_metrics_target_scrape_pool`.
+`config_metrics_target_scrape_url` defaults to an empty string, selecting the whole
+pool; when supplied, it matches exactly one scrape URL. All selected targets must
+be up. `config_metrics_target_retries` defaults to `12` and
+`config_metrics_target_delay` to `10` seconds.
+
+```yaml
+- name: Verify a scrape pool
+  ansible.builtin.include_role:
+    name: richard_lynch.monitoring.config_metrics
+    tasks_from: verify_target
+  vars:
+    config_metrics_target_prometheus_url: https://prometheus.example.com
+    config_metrics_target_scrape_pool: services
+```
+
 ```bash
 cd roles/config_metrics && molecule test -s default
 ```
