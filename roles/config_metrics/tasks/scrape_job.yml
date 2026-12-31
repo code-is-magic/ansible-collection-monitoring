@@ -136,10 +136,13 @@
 
   always:
     - name: Remove the staged candidate
+      # changed_when: false, like the staging write: deleting the scratch file this run created is
+      # not a change to the host, and reporting one would make every run show a change.
       ansible.builtin.file:
         path: "/tmp/config-metrics-{{ config_metrics_owner }}-job.yml"
         state: absent
       failed_when: false
+      changed_when: false
 
 # --- install / remove ---------------------------------------------------------------------------
 - name: Install this owner's scrape job
