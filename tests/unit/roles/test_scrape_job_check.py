@@ -18,17 +18,24 @@ SECRET = 'fixture-hunter2'  # secret-scan:allow - made up, so the tests can look
 DOCKER = {
     # docker exec -i <container> sh -c <script>. Input is always read to its end: Ansible stops on a
     # broken pipe, and would leave before the script has cleaned up.
-    'works': 'shift 3; exec "$@"',
-    'copy lost': 'shift 3; cat > /dev/null; exec "$@" < /dev/null',
-    'copy cut short': 'shift 3; { head -c 40; cat > /dev/null; } | "$@"',
+    # RUN is the script with the container's /etc/prometheus moved to a scratch directory.
+    'works': 'sh -c "$RUN"',
+    'copy lost': 'cat > /dev/null; sh -c "$RUN" < /dev/null',
+    'copy cut short': '{ head -c 40; cat > /dev/null; } | sh -c "$RUN"',
     'no container': 'echo "Error response from daemon: No such container: $3" >&2; exit 1',
 }
+DOCKER_SETUP = '''
+export TMPDIR="$FAKE_STATE/scratch"
+RUN=$(printf '%s' "$6" | sed "s#/etc/prometheus#$FAKE_STATE/etc#g")
+'''
 # Like the real one: a scrape_config_files entry that matches no file is accepted.
 PROMTOOL = '''
 touch "$FAKE_STATE/promtool-ran"
 job=$(sed -n 's/^  - //p' "$3")
 [ -e "$job" ] || exit 0
 cp "$job" "$FAKE_STATE/seen.yml"
+cp "$3" "$FAKE_STATE/main.yml"
+cat "$(dirname "$job")/beside.pem" "$(dirname "$job")/../secrets/above.pem" > "$FAKE_STATE/neighbours"
 if grep -q bogus_key "$job"; then
   echo "  line 3: field bogus_key not found in type config.ScrapeConfig" >&2
   echo "  parse \\"http://user:fixture-hunter2@[bad\\": missing ']' in host" >&2
@@ -40,11 +47,17 @@ fi
 @pytest.fixture
 def run_role(tmp_path):
     bin_dir, scratch, jobs = (tmp_path / name for name in ('bin', 'scratch', 'jobs'))
-    for directory in (bin_dir, scratch, jobs):
-        directory.mkdir()
+    server = tmp_path / 'etc'
+    for directory in (bin_dir, scratch, jobs, server / 'scrape_jobs', server / 'secrets'):
+        directory.mkdir(parents=True)
+    (server / 'prometheus.yml').write_text(
+        'global:\n  scrape_interval: 15s\n\nscrape_config_files:\n  - /live/*.yml\n')
+    (server / 'scrape_jobs' / 'candidate.yml').write_text('another owner')
+    (server / 'scrape_jobs' / 'beside.pem').write_text('beside ')
+    (server / 'secrets' / 'above.pem').write_text('above')
 
     def run(docker, job, *args):
-        for name, body in (('docker', 'export TMPDIR="$FAKE_STATE/scratch"\n' + DOCKER[docker]), ('promtool', PROMTOOL)):
+        for name, body in (('docker', DOCKER_SETUP + DOCKER[docker]), ('promtool', PROMTOOL)):
             (bin_dir / name).write_text('#!/bin/sh\n' + body + '\n')
             (bin_dir / name).chmod(0o755)
         play = [{
@@ -76,6 +89,7 @@ def run_role(tmp_path):
         assert list(jobs.iterdir()) == [], output
         assert list(scratch.iterdir()) == [], output
         assert SECRET not in output
+        assert (server / 'scrape_jobs' / 'candidate.yml').read_text() == 'another owner'
         return done.returncode, ' '.join(output.split())
 
     return run
@@ -87,6 +101,17 @@ def test_invalid_job_is_refused(run_role, tmp_path):
     assert 'promtool rejected the scrape job' in output
     assert 'field bogus_key not found in type config.ScrapeConfig' in output
     assert SECRET in (tmp_path / 'seen.yml').read_text()  # promtool read the real candidate
+
+
+def test_valid_job_is_judged_as_the_server_would(run_role, tmp_path):
+    # A preview: installing needs root, which owns the job file.
+    output = run_role('works', {}, '--check')[1]
+    assert 'promtool accepted the scrape job' in output
+    assert SECRET in (tmp_path / 'seen.yml').read_text()
+    config = (tmp_path / 'main.yml').read_text()
+    assert 'scrape_interval: 15s' in config
+    assert '/live/' not in config  # only the candidate is judged, not the installed jobs
+    assert (tmp_path / 'neighbours').read_text() == 'beside above'
 
 
 @pytest.mark.parametrize('docker', ['copy lost', 'copy cut short', 'no container'])
