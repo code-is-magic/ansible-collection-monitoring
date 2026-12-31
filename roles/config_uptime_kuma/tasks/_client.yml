@@ -1,0 +1,30 @@
+---
+- name: Resolve the client interpreter
+  ansible.builtin.set_fact:
+    _config_uptime_kuma_interpreter: "{{ (config_uptime_kuma_venv) ~ '/bin/python' if (config_uptime_kuma_manage_venv | bool) else (config_uptime_kuma_python) }}"
+
+- name: Identify the target operating system for virtual environment support
+  ansible.builtin.setup:
+    gather_subset: ["!all", "!min", distribution]
+  when:
+    - config_uptime_kuma_manage_venv | bool
+    - not ansible_check_mode
+
+- name: Install Debian virtual environment support
+  ansible.builtin.apt:
+    name: python3-venv
+    state: present
+  become: true
+  when:
+    - config_uptime_kuma_manage_venv | bool
+    - ansible_facts.os_family | default('') == 'Debian'
+    - not ansible_check_mode
+
+- name: Install the client in the virtual environment
+  ansible.builtin.pip:
+    name: uptime-kuma-api==1.2.1
+    virtualenv: "{{ config_uptime_kuma_venv }}"
+    virtualenv_command: "{{ config_uptime_kuma_python }} -m venv"
+  when:
+    - config_uptime_kuma_manage_venv | bool
+    - not ansible_check_mode

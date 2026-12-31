@@ -18,6 +18,11 @@ uses [Semantic Versioning](https://semver.org/).
 - `config_metrics`: the optional `verify_target` entrypoint waits for a scrape pool or an exact target to be up, including in check mode.
 - `service_uptime_kuma`: verify the container and HTTP endpoint after deployment and optionally guard neighbouring containers before and after it.
 - `service_grafana`: opt-in bundled dashboards can be provisioned alongside caller dashboards.
+- `config_uptime_kuma`: reconcile one Kuma instance and provision its metrics API key.
+- `config_uptime_kuma`: customize alert labels and text, and report safe reconciliation validation errors.
+
+- `config_uptime_kuma`: exercise reconciliation, check mode, failures and idempotence offline.
+- `config_uptime_kuma`: protect credential transport, validate definitions and duplicate names before changes, and roll back a minted key if storage fails.
 
 ## [1.5.1] — 2026-12-30
 

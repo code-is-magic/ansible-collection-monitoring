@@ -1,0 +1,83 @@
+---
+- name: Record whether this role has already resolved options
+  ansible.builtin.set_fact:
+    _config_uptime_kuma_repeat: "{{ _config_uptime_kuma__argspec_resolved | default(false) }}"
+
+- name: Resolve role options
+  ansible.builtin.include_tasks: _resolve_defaults.yml
+
+- name: Resolve dependent templates
+  ansible.builtin.include_tasks: setup_vars.yml
+
+- name: Validate connection and monitor definitions
+  ansible.builtin.assert:
+    that:
+      - config_uptime_kuma_url is defined and config_uptime_kuma_url | length > 0
+      - config_uptime_kuma_username is defined and config_uptime_kuma_username | length > 0
+      - config_uptime_kuma_password is defined and config_uptime_kuma_password | length > 0
+  no_log: true
+
+- name: Prepare the client interpreter
+  ansible.builtin.include_tasks: _client.yml
+
+- name: Clear previous monitor definitions
+  ansible.builtin.set_fact:
+    _config_uptime_kuma_monitors: []
+  no_log: true
+
+- name: Apply monitor defaults
+  ansible.builtin.set_fact:
+    _config_uptime_kuma_monitors: "{{ _config_uptime_kuma_monitors | default([]) + [(config_uptime_kuma_monitor_defaults) | combine(item, recursive=true)] }}"
+  loop: "{{ config_uptime_kuma_monitors }}"
+  no_log: true
+
+- name: Reconcile Kuma
+  ansible.builtin.command:
+    argv:
+      - "{{ _config_uptime_kuma_interpreter }}"
+      - -c
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/reconcile_kuma.py') }}"
+    stdin: >-
+      {{ {'url': config_uptime_kuma_url, 'username': config_uptime_kuma_username,
+          'password': config_uptime_kuma_password, 'notifications': config_uptime_kuma_notifications,
+          'monitors': _config_uptime_kuma_monitors, 'test_notifications': config_uptime_kuma_test_notifications | bool,
+          'check': ansible_check_mode} | to_json }}
+  check_mode: false
+  register: _config_uptime_kuma_result
+  # A separate task reports the sanitized diagnostic.
+  failed_when: false
+  changed_when: >-
+    _config_uptime_kuma_result.rc == 0 and
+    ((_config_uptime_kuma_result.stdout | from_json).notifications +
+     (_config_uptime_kuma_result.stdout | from_json).monitors)
+    | selectattr('action', 'in', ['created', 'updated', 'deleted']) | list | length > 0
+  no_log: true
+
+- name: Fail if the client could not produce a report
+  ansible.builtin.fail:
+    msg: "{{ _config_uptime_kuma_result.stderr | default('') if (_config_uptime_kuma_result.stderr | default('')).startswith('reconcile_kuma.py:') else 'Kuma reconciliation did not produce a report; check the interpreter and client installation.' }}"
+  when: _config_uptime_kuma_result.rc != 0
+
+- name: Report changed items
+  ansible.builtin.debug:
+    msg: "{{ item.name }}: {{ item.action }}"
+  loop: "{{ ((_config_uptime_kuma_result.stdout | from_json).notifications + (_config_uptime_kuma_result.stdout | from_json).monitors) | rejectattr('action', 'equalto', 'unchanged') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Report unchanged item count and notification tests
+  ansible.builtin.debug:
+    msg:
+      unchanged: "{{ ((_config_uptime_kuma_result.stdout | from_json).notifications + (_config_uptime_kuma_result.stdout | from_json).monitors) | selectattr('action', 'equalto', 'unchanged') | list | length }}"
+
+- name: Report each notification test
+  ansible.builtin.debug:
+    msg: "{{ item.name }}: {{ item.test }}"
+  loop: "{{ (_config_uptime_kuma_result.stdout | from_json).notifications | selectattr('test', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Report sanitized Kuma failures
+  ansible.builtin.fail:
+    msg: "{{ (_config_uptime_kuma_result.stdout | from_json).errors | join('; ') }}"
+  when: (_config_uptime_kuma_result.stdout | from_json).errors | length > 0

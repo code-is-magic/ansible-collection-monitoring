@@ -1,0 +1,64 @@
+---
+# AUTO-GENERATED defaults file — DO NOT EDIT.
+#
+# Source of truth: roles/config_uptime_kuma/meta/argument_specs.py
+# Regenerate:      venv/bin/python tools/argspec/cli.py x generate config_uptime_kuma
+#
+# Edits here are silently overwritten on the next generation. To change a value or its
+# documentation, change the OptionSpec in the source file above — descriptions there
+# are emitted as the comments in this file.
+# Entrypoint:      main
+
+# Notification definitions.
+config_uptime_kuma_notifications__default: []
+
+# Monitor definitions.
+config_uptime_kuma_monitors__default: []
+
+# Defaults merged into each monitor.
+config_uptime_kuma_monitor_defaults__default: {}
+
+# Python interpreter on the target.
+config_uptime_kuma_python__default: python3
+
+# Install the API client in a target virtual environment.
+config_uptime_kuma_manage_venv__default: false
+
+# Target virtual environment path.
+config_uptime_kuma_venv__default: /opt/kuma-reconcile-venv
+
+# Send a test through each notification.
+config_uptime_kuma_test_notifications__default: false
+
+# Kuma API key name.
+config_uptime_kuma_metrics_key_name__default: prometheus-scrape
+
+# Source label in message templates.
+config_uptime_kuma_source__default: Uptime Kuma
+
+# Optional investigation instruction.
+config_uptime_kuma_investigate__default: ''
+
+# Static labels added to Alertmanager alerts.
+config_uptime_kuma_extra_labels__default: {}
+
+# Alertmanager alert origin; empty uses the source label.
+config_uptime_kuma_alert_origin__default: ''
+
+# Liquid expression for the Alertmanager summary.
+config_uptime_kuma_alert_summary__default: "{% raw %}{% capture sm %}{% if heartbeatJSON == nil %}Test notification — the channel works.{% elsif heartbeatJSON.status == 0 %}{{ name }} is DOWN - Uptime Kuma's {{ monitorJSON.type }} check is failing{% else %}{{ name }} is back UP{% endif %}{% endcapture %}{{ sm | json }}{% endraw %}"
+
+# Liquid expression for the Alertmanager description.
+config_uptime_kuma_alert_description__default: '{% raw %}{{ msg | json }}{% endraw %}'
+
+# Liquid title template.
+config_uptime_kuma_title_template__default: "{% raw %}{% if heartbeatJSON == nil %}🧪 TEST{% elsif heartbeatJSON.status == 0 %}🔴 FIRING{% else %}✅ RESOLVED{% endif %} · CRITICAL · UptimeKumaMonitorDown — {{ name }}{% endraw %} [{{ config_uptime_kuma_source | default('Uptime Kuma') }}]"
+
+# Liquid body template.
+config_uptime_kuma_body_template__default: "{% raw %}{% if heartbeatJSON == nil %}TEST{% elsif heartbeatJSON.status == 0 %}FIRING{% else %}RESOLVED{% endif %} — UptimeKumaMonitorDown\nSeverity: CRITICAL\nAffected: {{ name }} ({{ hostnameOrURL }})\nSummary:  {% if heartbeatJSON == nil %}Test notification — the channel works.{% elsif heartbeatJSON.status == 0 %}{{ name }} is DOWN{% else %}{{ name }} is back UP{% endif %}{% if msg != \"\" %}: {{ msg }}{% endif %}\nAt:       {% if heartbeatJSON %}{{ heartbeatJSON.time }} UTC{% else %}now{% endif %}\nSource:   {% endraw %}Uptime Kuma, {{ config_uptime_kuma_source | default('Uptime Kuma') }}{% raw %}\nLabels:   monitor={{ name }}  monitor_type={{ monitorJSON.type }}  monitor_id={{ monitorJSON.id }}\n\nWhat it means:\nUptime Kuma's {{ monitorJSON.type }} check of {{ hostnameOrURL }} {% if heartbeatJSON == nil %}was not run (test){% elsif heartbeatJSON.status == 0 %}is failing{% else %}has recovered{% endif %}.{% endraw %}{% if config_uptime_kuma_investigate | default('') %}\n\n\n────────────\nTo investigate: {{ config_uptime_kuma_investigate | default('') }}{% endif %}"
+
+# Liquid Apprise webhook body.
+config_uptime_kuma_apprise_template__default: '{% raw %}{% capture t %}{% endraw %}{{ config_uptime_kuma_title_template | default(config_uptime_kuma_title_template__default) }}{% raw %}{% endcapture %}{% capture b %}{% endraw %}{{ config_uptime_kuma_body_template | default(config_uptime_kuma_body_template__default) }}{% raw %}{% endcapture %}{"title": {{ t | json }}, "body": {{ b | json }}, "type": "{% if heartbeatJSON == nil %}info{% elsif heartbeatJSON.status == 0 %}failure{% else %}success{% endif %}", "format": "text"}{% endraw %}'
+
+# Liquid Alertmanager v2 webhook body.
+config_uptime_kuma_alertmanager_template__default: "{% raw %}[{\"labels\": {\"alertname\": \"{% if heartbeatJSON == nil %}UptimeKumaTest{% else %}UptimeKumaMonitorDown{% endif %}\", \"severity\": \"{% if heartbeatJSON == nil %}info{% elsif monitorJSON.type == \"push\" %}warning{% else %}critical{% endif %}\", \"service_name\": {{ name | json }}, \"instance\": {{ hostnameOrURL | json }}, {% endraw %}{% for key, value in (config_uptime_kuma_extra_labels | default({})).items() %}{{ key | to_json }}: {{ value | to_json }}, {% endfor %}{% raw %}\"alert_origin\": {% endraw %}{{ (config_uptime_kuma_alert_origin if config_uptime_kuma_alert_origin | default('') else 'Uptime Kuma, ' ~ (config_uptime_kuma_source | default('Uptime Kuma'))) | to_json }}{% raw %}}, \"annotations\": {\"summary\": {% endraw %}{{ config_uptime_kuma_alert_summary | default(config_uptime_kuma_alert_summary__default) }}{% raw %}, \"description\": {% endraw %}{{ config_uptime_kuma_alert_description | default(config_uptime_kuma_alert_description__default) }}{% raw %}}, {% if heartbeatJSON == nil or heartbeatJSON.status == 0 %}\"startsAt\": \"{{ \"now\" | date: \"%Y-%m-%dT%H:%M:%SZ\" }}\", {% endif %}\"endsAt\": \"{% if heartbeatJSON == nil %}{{ \"now\" | date: \"%s\" | plus: 120 | date: \"%Y-%m-%dT%H:%M:%SZ\" }}{% elsif heartbeatJSON.status == 0 %}{{ \"now\" | date: \"%s\" | plus: 604800 | date: \"%Y-%m-%dT%H:%M:%SZ\" }}{% else %}{{ \"now\" | date: \"%Y-%m-%dT%H:%M:%SZ\" }}{% endif %}\"}]{% endraw %}"

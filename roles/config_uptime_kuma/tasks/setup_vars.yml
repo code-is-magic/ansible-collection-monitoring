@@ -1,0 +1,14 @@
+---
+# The generated resolver binds all options in one task. Templates depend on other
+# resolved options, so bind them in order after that task has resolved the inputs.
+- name: Resolve message templates in dependency order
+  ansible.builtin.set_fact:
+    config_uptime_kuma_title_template: "{{ config_uptime_kuma_title_template__default if _config_uptime_kuma_repeat else config_uptime_kuma_title_template }}"
+    config_uptime_kuma_body_template: "{{ config_uptime_kuma_body_template__default if _config_uptime_kuma_repeat else config_uptime_kuma_body_template }}"
+  no_log: true
+
+- name: Resolve webhook templates after their message templates
+  ansible.builtin.set_fact:
+    config_uptime_kuma_apprise_template: "{{ config_uptime_kuma_apprise_template__default if _config_uptime_kuma_repeat else config_uptime_kuma_apprise_template }}"
+    config_uptime_kuma_alertmanager_template: "{{ config_uptime_kuma_alertmanager_template__default if _config_uptime_kuma_repeat else config_uptime_kuma_alertmanager_template }}"
+  no_log: true
