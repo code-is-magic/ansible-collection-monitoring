@@ -69,10 +69,13 @@ result.
 ## File modes
 
 The rendered config carries the widget API keys, so it is written **0640
-root:`homepage_pgid`**: not 0644 (world-readable keys), and not 0600 root:root
-either — the container runs as `homepage_puid`/`homepage_pgid` and reads the
-config through a bind mount, so a root-only file makes homepage start and render
-an EMPTY dashboard while the HTTP gate still gets its 200.
+`homepage_puid`:`homepage_pgid`**: not 0644 (world-readable keys), and not 0600
+root:root either — the container runs as `homepage_puid`/`homepage_pgid` and
+reads the config through a bind mount, so a root-only file makes homepage start
+and render an EMPTY dashboard while the HTTP gate still gets its 200. The owner
+is `homepage_puid` because the container's start-up gives the directory to that
+user: with any other owner, the next run would set it back and restart Homepage.
+The compose file stays 0640 root:`homepage_pgid`.
 
 ## Inputs
 

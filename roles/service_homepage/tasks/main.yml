@@ -45,6 +45,9 @@
     deployment_config_source: "{{ _homepage_config_src }}"
     deployment_config_destination: "{{ homepage_config_dir }}/config"
     deployment_config_file_mode: "0640"
+    # The container's start-up gives this directory to PUID:PGID. Any other owner here would be
+    # set back on the next run, which then reports a change and restarts Homepage.
+    deployment_config_file_owner: "{{ homepage_puid }}"
     deployment_config_file_group: "{{ homepage_pgid }}"
 
 - name: Ensure the shared monitoring network exists
