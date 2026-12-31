@@ -82,6 +82,7 @@
       Homepage container '{{ homepage_container_name }}' is not running after deploy.
       State: {{ _homepage_container_info.container.State.Status | default('(container not found)') }}
     quiet: true
+  when: not ansible_check_mode # a preview started nothing
 
 - name: Verify the Homepage HTTP endpoint answers
   ansible.builtin.include_tasks: health.yml

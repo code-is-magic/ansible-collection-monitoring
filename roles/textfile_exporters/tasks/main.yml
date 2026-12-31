@@ -133,6 +133,7 @@
       loop: "{{ _txe_selected }}"
       loop_control:
         label: "{{ item.name }}"
+      register: _txe_timers
       notify: Reload systemd
 
     - name: Reload systemd now
@@ -148,6 +149,8 @@
       loop: "{{ _txe_selected }}"
       loop_control:
         label: "{{ item.name }}.timer"
+        index_var: _txe_index
+      when: not (ansible_check_mode and _txe_timers.results[_txe_index] is changed) # a preview wrote no unit to start
 
     - name: Look for each exporter's output
       ansible.builtin.stat:
@@ -168,9 +171,11 @@
       loop_control:
         label: "{{ item.name }}.service"
         index_var: _txe_index
-      when: >-
-        _txe_scripts.results[_txe_index] is changed or _txe_services.results[_txe_index] is changed
-        or not _txe_output.results[_txe_index].stat.exists
+      when:
+        - >-
+          _txe_scripts.results[_txe_index] is changed or _txe_services.results[_txe_index] is changed
+          or not _txe_output.results[_txe_index].stat.exists
+        - not (ansible_check_mode and _txe_services.results[_txe_index] is changed)
 
     - name: Prove the output
       when: not ansible_check_mode # a preview installed and ran nothing

@@ -8,7 +8,7 @@ enabled target.
 
 - Renders an Apprise YAML config from the enabled targets and `POST`s it to
   `{{ apprise_notify_base_url }}/add/{{ apprise_notify_config_id }}`.
-- Pushes only if Apprise holds another config, so a repeat run changes nothing. A preview says whether it would.
+- Pushes only if Apprise holds another config, so a repeat run changes nothing. If it can't read that config, it pushes. A preview says whether it would.
 - **Each target is independent**: a target whose credential (or HA host) is empty is **skipped** —
   so HA and email can be wired now and Slack added later without breaking anything.
 - The rendered config and the request carrying it are `no_log`: they hold every target's
