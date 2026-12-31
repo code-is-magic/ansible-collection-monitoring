@@ -65,6 +65,10 @@ scheme finds it. Check what selects on a label before changing it.
   is a missing exporter, indistinguishable from one that is down.
 - **Rejects `state=present` with no targets**, which would write an empty file and silently stop
   this owner being scraped.
+- **Refuses an invalid scrape job** (the `scrape_job` entrypoint) before installing it, because one
+  bad job stops Prometheus loading its whole config. promtool checks it inside the container, also
+  under `--check`. Any file the job names must exist there. promtool's full message is withheld: it
+  can quote a credential. `config_metrics_verify: false` skips the check.
 
 ## Options
 

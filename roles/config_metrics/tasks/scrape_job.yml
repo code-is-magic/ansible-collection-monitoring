@@ -73,6 +73,103 @@
   no_log: true
   when: config_metrics_state == 'present'
 
+# --- validate BEFORE installing -----------------------------------------------------------------
+# Prometheus fails its WHOLE config load on one bad scrape_config_files entry, so a broken job here
+# does not degrade this target's coverage — it stops the entire server reloading, taking every
+# other job with it. Checked on a scratch copy inside the container, before anything is installed.
+#
+# UNDER --check THE VALIDATION STILL RUNS (check_mode: false): it removes its own scratch files, and
+# a preview that skipped it could not say whether the job would be accepted.
+- name: Validate the rendered job with promtool
+  when:
+    - config_metrics_state == 'present'
+    - config_metrics_verify | bool
+  block:
+    - name: Check the candidate inside the Prometheus container
+      # The candidate goes in on stdin, so the host never holds a copy of its credential, and the
+      # container's own user writes it, so promtool can read it at 0600.
+      #
+      # promtool ACCEPTS a scrape_config_files entry that matches no file. So the script proves the
+      # whole candidate arrived (its last line is there) and says so before promtool runs; without
+      # that line in stdout, promtool's verdict means nothing.
+      #
+      # Prometheus resolves a job's relative paths (credentials_file, ca_file) against the
+      # scrape-job directory, and promtool fails on a file that is missing. The links give the
+      # scratch copy the same neighbours as the installed file.
+      ansible.builtin.command:
+        argv:
+          - docker
+          - exec
+          - -i
+          - "{{ config_metrics_container | default('prometheus') }}"
+          - sh
+          - -c
+          - |
+            set -eu
+            umask 077
+            d=$(mktemp -d)
+            trap 'rm -rf "$d"' EXIT
+            trap 'exit 129' HUP INT TERM
+            mkdir -p "$d/etc/scrape_jobs"
+            ln -s /etc/prometheus/* "$d/etc/" 2>/dev/null || true
+            job="$d/etc/scrape_jobs/candidate.yml"
+            cat > "$job"
+            if [ "$(tail -n 1 "$job")" != "# end of candidate" ]; then
+              echo "the candidate did not arrive whole" >&2
+              exit 1
+            fi
+            printf 'scrape_config_files:\n  - %s\n' "$job" > "$d/main.yml"
+            echo "candidate received"
+            promtool check config "$d/main.yml"
+        stdin: "{{ _cmj_content }}\n# end of candidate"
+      register: _cmj_check
+      changed_when: false
+      failed_when: false # judged by the two asserts below, which never print the job
+      check_mode: false
+      no_log: true
+
+    - name: Fail when the job did not reach the container
+      # promtool has not run at this point, so stderr is docker's or the shell's, never the job.
+      ansible.builtin.assert:
+        that:
+          - "'candidate received' in _cmj_check.stdout | default('')"
+        fail_msg: >-
+          Could not check the scrape job for owner '{{ config_metrics_owner }}': it did not reach
+          container '{{ config_metrics_container | default('prometheus') }}'
+          (rc={{ _cmj_check.rc | default('none') }}). Nothing was installed.
+          {{ _cmj_check.stderr | default('', true) or _cmj_check.msg | default('') }}
+        quiet: true
+      # A preview of a play that deploys the container has only simulated it. That is reported
+      # below as "not validated", never as a pass. A real run fails here.
+      when: not ansible_check_mode
+
+    - name: Say that --check could not validate the job
+      ansible.builtin.debug:
+        msg: >-
+          --check: could not reach container '{{ config_metrics_container | default('prometheus') }}',
+          so the scrape job for owner '{{ config_metrics_owner }}' was NOT validated. A real run
+          validates it, and fails here.
+      when: "'candidate received' not in _cmj_check.stdout | default('')"
+
+    - name: Fail when the job is not valid
+      # Gate on rc, never on output. promtool quotes the job in its errors (a URL with its password,
+      # the start of a token), so only the parts that cannot hold a value are shown.
+      ansible.builtin.assert:
+        that:
+          - _cmj_check.rc == 0
+        fail_msg: >-
+          promtool rejected the scrape job for owner '{{ config_metrics_owner }}'
+          (rc={{ _cmj_check.rc }}). Nothing was installed.
+          {{ _cmj_errors | regex_findall('field [a-z_]+ not found in type [A-Za-z_.]+|cannot unmarshal') | unique | join('; ') }}
+          {{ 'A file the job names is not in the container.' if 'no such file or directory' in _cmj_errors else '' }}
+          The full message is withheld because it can quote a credential: run promtool on the job by
+          hand to see it.
+        success_msg: "promtool accepted the scrape job for owner '{{ config_metrics_owner }}'."
+      vars:
+        _cmj_errors: "{{ _cmj_check.stdout ~ _cmj_check.stderr }}"
+      when: "'candidate received' in _cmj_check.stdout | default('')"
+
+# --- install / remove ---------------------------------------------------------------------------
 - name: Ensure the scrape-job directory exists
   ansible.builtin.file:
     path: "{{ config_metrics_job_dir }}"
@@ -83,68 +180,6 @@
     mode: "0750"
   when: config_metrics_state == 'present'
 
-# --- validate BEFORE installing -----------------------------------------------------------------
-# Prometheus fails its WHOLE config load on one bad scrape_config_files entry, so a broken job here
-# does not degrade this target's coverage — it stops the entire server reloading, taking every
-# other job with it. Validated against a scratch copy so a bad file is never loadable even briefly.
-- name: Validate the rendered job with promtool
-  when:
-    - config_metrics_state == 'present'
-    - config_metrics_verify | bool
-  block:
-    - name: Stage the candidate outside the scrape-job directory
-      ansible.builtin.copy:
-        content: "{{ _cmj_content }}"
-        dest: "/tmp/config-metrics-{{ config_metrics_owner }}-job.yml"
-        mode: "0600"
-      no_log: true
-      changed_when: false
-
-    - name: Wrap it in a minimal config and check it
-      # argv, not a folded `cmd:` string — folding eats the quotes holding an `sh -c` script
-      # together, and the checker then validates an EMPTY wrapper and returns 0 without reading the
-      # candidate at all.
-      ansible.builtin.command:
-        argv:
-          - docker
-          - exec
-          - "{{ config_metrics_container | default('prometheus') }}"
-          - sh
-          - -c
-          - >-
-            d=/tmp/cmj-{{ config_metrics_owner }};
-            mkdir -p $d;
-            cp /tmp/config-metrics-{{ config_metrics_owner }}-job.yml $d/job.yml;
-            printf 'global:\n  scrape_interval: 15s\nscrape_config_files:\n  - %s/*.yml\n' "$d" > $d.main.yml;
-            promtool check config $d.main.yml;
-            rc=$?;
-            rm -rf $d $d.main.yml;
-            exit $rc
-      register: _cmj_check
-      changed_when: false
-      failed_when: false
-
-    - name: Fail when the job is not valid
-      # Gate on rc, never on stdout emptiness: promtool writes its diagnostics to stdout.
-      ansible.builtin.assert:
-        that:
-          - _cmj_check.rc == 0
-        fail_msg: >-
-          promtool rejected the scrape job for owner '{{ config_metrics_owner }}'
-          (rc={{ _cmj_check.rc }}). Nothing was installed. {{ _cmj_check.stdout | default('') }}
-        success_msg: "promtool accepted the scrape job for owner '{{ config_metrics_owner }}'."
-
-  always:
-    - name: Remove the staged candidate
-      # changed_when: false, like the staging write: deleting the scratch file this run created is
-      # not a change to the host, and reporting one would make every run show a change.
-      ansible.builtin.file:
-        path: "/tmp/config-metrics-{{ config_metrics_owner }}-job.yml"
-        state: absent
-      failed_when: false
-      changed_when: false
-
-# --- install / remove ---------------------------------------------------------------------------
 - name: Install this owner's scrape job
   ansible.builtin.copy:
     content: "{{ _cmj_content }}"
