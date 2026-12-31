@@ -1,0 +1,62 @@
+---
+- name: Check endpoint selection across network modes and bind addresses
+  ansible.builtin.include_tasks: url_case.yml
+  loop:
+    - {mode: bridge, address: '127.0.0.1', expected: 'http://127.0.0.1:4321/'}
+    - {mode: bridge, address: '0.0.0.0', expected: 'http://127.0.0.1:4321/'}
+    - {mode: bridge, address: '::', expected: 'http://[::1]:4321/'}
+    - {mode: bridge, address: '[::]', expected: 'http://[::1]:4321/'}
+    - {mode: bridge, address: '2001:db8::1', expected: 'http://[2001:db8::1]:4321/'}
+    - {mode: bridge, address: '[2001:db8::1]', expected: 'http://[2001:db8::1]:4321/'}
+    - {mode: custom, address: '192.0.2.1', expected: 'http://192.0.2.1:4321/'}
+    - {mode: host, address: '::', expected: 'http://127.0.0.1:3001/'}
+- name: Check running, stopped and missing containers
+  ansible.builtin.include_tasks: container_case.yml
+  loop:
+    - {name: running, state: passed}
+    - {name: starting, state: passed, retries: 3}
+    - {name: stopped, state: exited}
+    - {name: missing, state: missing}
+- name: Check a missing required neighbour
+  block:
+    - name: Run the required-container guard
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../../tasks/check_required_containers.yml"
+      vars:
+        uptime_kuma_required_containers: [running, missing]
+        uptime_kuma_required_containers__default: []
+    - name: Mark an unexpected success
+      ansible.builtin.set_fact: {_neighbour_result: passed}
+  rescue:
+    - name: Record the neighbour failure
+      ansible.builtin.set_fact:
+        _neighbour_result: "{{ ansible_failed_result.msg | default('unexpected failure') }}"
+- name: Require a useful neighbour failure
+  ansible.builtin.assert:
+    that:
+      - "'missing' in _neighbour_result"
+    quiet: true
+- name: Remove a stale port file
+  ansible.builtin.file: {path: "{{ uptime_kuma_deploy_dir }}/http.port", state: absent}
+  changed_when: false
+- name: Start a local Kuma endpoint
+  ansible.builtin.command:
+    argv: ["{{ ansible_playbook_python }}", "{{ playbook_dir }}/fixtures/kuma_http.py", "{{ uptime_kuma_deploy_dir }}/http.port"]
+  async: 90
+  poll: 0
+  register: _kuma_server
+  changed_when: false
+- name: Wait for the port file
+  ansible.builtin.wait_for: {path: "{{ uptime_kuma_deploy_dir }}/http.port", timeout: 15}
+- name: Read the port
+  ansible.builtin.slurp: {src: "{{ uptime_kuma_deploy_dir }}/http.port"}
+  register: _kuma_port_file
+- name: Run the real container and HTTP checks
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/../../tasks/check_health.yml"
+  vars:
+    uptime_kuma_container_name: running
+    uptime_kuma_host_port: "{{ _kuma_port_file.content | b64decode | int }}"
+    uptime_kuma_bind_address: 0.0.0.0
+    uptime_kuma_network_mode: bridge
+- name: Remove the HTTP server async record
+  ansible.builtin.async_status: {jid: "{{ _kuma_server.ansible_job_id }}", mode: cleanup}
+  changed_when: false

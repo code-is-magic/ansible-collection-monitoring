@@ -1,0 +1,7 @@
+---
+- name: Check each required container
+  ansible.builtin.include_tasks: check_container.yml
+  loop: "{{ uptime_kuma_required_containers | default(uptime_kuma_required_containers__default) }}"
+  loop_control:
+    loop_var: _uptime_kuma_check_name
+    label: "{{ _uptime_kuma_check_name }}"

@@ -9,6 +9,9 @@
 # are emitted as the comments in this file.
 # Entrypoint:      main
 
+# Other containers that must be running before and after deployment.
+uptime_kuma_required_containers__default: []
+
 # Container name.
 uptime_kuma_container_name__default: uptime-kuma
 

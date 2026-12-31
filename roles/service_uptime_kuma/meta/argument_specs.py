@@ -11,6 +11,13 @@ argument_specs = ArgumentSpecs(
             version_added="1.0",
             author=DEFAULT_AUTHOR,
             options={
+                "uptime_kuma_required_containers": OptionSpec(
+                    type="list",
+                    elements="str",
+                    required=False,
+                    default=[],
+                    description=["Other containers that must be running before and after deployment."],
+                ),
                 "uptime_kuma_container_name": OptionSpec(
                     type="str",
                     required=False,

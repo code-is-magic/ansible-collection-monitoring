@@ -1,0 +1,55 @@
+---
+- name: Validate target verification inputs
+  ansible.builtin.assert:
+    that:
+      - config_metrics_target_prometheus_url | length > 0
+      - config_metrics_target_scrape_pool | length > 0
+      - config_metrics_target_retries | default(12) | int > 0
+      - config_metrics_target_delay | default(10) | int >= 0
+    quiet: true
+
+- name: Wait for the selected Prometheus targets to be up
+  vars:
+    _config_metrics_selected: >-
+      {{ _config_metrics_target_response.json.data.activeTargets | default([])
+         | selectattr('scrapeUrl', 'equalto', config_metrics_target_scrape_url)
+         | list if config_metrics_target_scrape_url | default('') | length > 0
+         else _config_metrics_target_response.json.data.activeTargets | default([]) }}
+  ansible.builtin.uri:
+    url: "{{ config_metrics_target_prometheus_url | trim('/') }}/api/v1/targets?scrapePool={{ config_metrics_target_scrape_pool | urlencode }}"
+    return_content: true
+  register: _config_metrics_target_response
+  no_log: true # Scrape URLs returned by Prometheus may contain credentials.
+  check_mode: false # This request only reads Prometheus state.
+  changed_when: false
+  failed_when: false # The explicit gate below reports a sanitized failure after retries.
+  until: >-
+    _config_metrics_target_response.json.status | default('') == 'success'
+    and _config_metrics_selected | length > 0
+    and (_config_metrics_selected | selectattr('health', 'equalto', 'up') | list | length) == (_config_metrics_selected | length)
+    and (config_metrics_target_scrape_url | default('') | length == 0 or _config_metrics_selected | length == 1)
+  retries: "{{ config_metrics_target_retries | default(12) | int }}"
+  delay: "{{ config_metrics_target_delay | default(10) | int }}"
+
+- name: Prepare safe target diagnostics
+  ansible.builtin.set_fact:
+    _config_metrics_diagnostics: >-
+      {{ (_config_metrics_target_response.json.data.activeTargets | default([])
+          | selectattr('scrapeUrl', 'equalto', config_metrics_target_scrape_url) | list
+          if config_metrics_target_scrape_url | default('') | length > 0
+          else _config_metrics_target_response.json.data.activeTargets | default([]))
+         | map('combine', {}) | list }}
+  no_log: true # Target metadata can include credentials.
+
+- name: Require matching targets to be healthy
+  ansible.builtin.assert:
+    that:
+      - _config_metrics_target_response.json.status | default('') == 'success'
+      - _config_metrics_diagnostics | length > 0
+      - _config_metrics_diagnostics | selectattr('health', 'equalto', 'up') | list | length == _config_metrics_diagnostics | length
+      - config_metrics_target_scrape_url | default('') | length == 0 or _config_metrics_diagnostics | length == 1
+    fail_msg: >-
+      Scrape pool {{ config_metrics_target_scrape_pool }}: {{ _config_metrics_diagnostics | length }} target(s) matched;
+      health: {{ _config_metrics_diagnostics | map(attribute='health', default='unknown') | map('regex_replace', '^(?!(up|down|unknown)$).+$', 'unknown') | list }}.
+      Prometheus's targets page shows the scrape error; it can contain a credential, so it is not printed here.
+    quiet: true
