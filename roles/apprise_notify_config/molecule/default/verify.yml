@@ -15,4 +15,19 @@
           - "'slack://' not in cfg"
         fail_msg: "apprise config wrong (HA/email missing or slack leaked without a cred)."
         success_msg: "apprise config OK — HA + email emitted, slack skipped (no cred)."
+    - ansible.builtin.slurp: { src: "{{ render_dir }}/runs.json" }
+      register: _runs
+    - ansible.builtin.slurp: { src: "{{ render_dir }}/requests" }
+      register: _requests
+    - ansible.builtin.slurp: { src: "{{ render_dir }}/held" }
+      register: _held
+    - name: Pushed only when it differs, never in a preview, and no credential was printed
+      vars:
+        runs: "{{ _runs.content | b64decode | from_json }}"
+      ansible.builtin.assert:
+        that:
+          - runs | map('regex_search', 'changed=[0-9]+') | list == ['changed=1', 'changed=1', 'changed=0', 'changed=1', 'changed=1']
+          - (_requests.content | b64decode).split() == ['/get/alerts', '/get/alerts', '/add/alerts', '/get/alerts', '/get/alerts', '/get/alerts', '/add/alerts']
+          - "'sender:second-app-password@' in (_held.content | b64decode)"
+          - "'app-password' not in (runs | join)"
     - ansible.builtin.file: { path: "{{ render_dir }}", state: absent }

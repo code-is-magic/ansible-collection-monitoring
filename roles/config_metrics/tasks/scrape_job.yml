@@ -185,6 +185,7 @@
     - config_metrics_state == 'present'
     - config_metrics_verify | bool
     - _cmj_installed.changed | default(false)
+    - not ansible_check_mode # a preview wrote nothing for Prometheus to find
   block:
     - name: Ask Prometheus which targets it has discovered
       ansible.builtin.uri:

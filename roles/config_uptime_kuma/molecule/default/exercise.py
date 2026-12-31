@@ -87,6 +87,10 @@ rc, out, recap = run('message')
 require(rc != 0 and 'must be email, apprise or alertmanager' in out and state.read_bytes() == before,
         'an unknown message was accepted')
 results['message'] = recap
+for case in ('header', 'header-null'):
+    rc, out, recap = run(case)
+    require(rc != 0 and 'no request header is empty' in out and state.read_bytes() == before, 'an empty header was accepted')
+    results[case] = recap
 rc, out, recap = run('login')
 require(rc != 0 and 'login' in out and 'login rejected' in out and '[REDACTED]' in out,
         'login failure did not report a redacted reason')

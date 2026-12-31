@@ -22,6 +22,31 @@
       {{ ['email'] if (apprise_notify_email_enabled and apprise_notify_email_password | length > 0) else [] }}
       {{ ['slack'] if (apprise_notify_slack_enabled and apprise_notify_slack_url | length > 0) else [] }}
 
+- name: Read the config Apprise holds now
+  ansible.builtin.uri:
+    url: "{{ apprise_notify_base_url }}/get/{{ apprise_notify_config_id }}"
+    method: POST # what the API asks for; it only reads
+    status_code: [200, 204] # 204: it holds none
+    return_content: true
+  register: _apprise_held
+  check_mode: false
+  changed_when: false
+  failed_when: false # an unreadable config is replaced, and that request reports the error
+  no_log: true # the config carries every target's credential
+
+- name: Compare it with the rendered config
+  ansible.builtin.set_fact:
+    _apprise_differs: "{{ (_apprise_held.status | default(0)) != 200 or (_apprise_held.content | default('') | trim) != (_apprise_config | trim) }}"
+  no_log: true
+
+- name: Say that a preview would push the config
+  ansible.builtin.debug:
+    msg: "The config '{{ apprise_notify_config_id }}' that Apprise holds differs, or could not be read. A real run replaces it."
+  changed_when: true
+  when:
+    - ansible_check_mode
+    - _apprise_differs | bool
+
 - name: Push the config into the Apprise stateful config-id
   ansible.builtin.uri:
     url: "{{ apprise_notify_base_url }}/add/{{ apprise_notify_config_id }}"
@@ -32,4 +57,5 @@
     status_code: [200]
   register: _apprise_add
   changed_when: true
+  when: _apprise_differs | bool
   no_log: true  # the request body is the config, credentials included

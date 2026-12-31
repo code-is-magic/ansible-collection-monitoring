@@ -8,6 +8,7 @@ enabled target.
 
 - Renders an Apprise YAML config from the enabled targets and `POST`s it to
   `{{ apprise_notify_base_url }}/add/{{ apprise_notify_config_id }}`.
+- Pushes only if Apprise holds another config, so a repeat run changes nothing. If it can't read that config, it pushes. A preview says whether it would.
 - **Each target is independent**: a target whose credential (or HA host) is empty is **skipped** —
   so HA and email can be wired now and Slack added later without breaking anything.
 - The rendered config and the request carrying it are `no_log`: they hold every target's
@@ -47,4 +48,5 @@ Test a target: `curl -XPOST http://<apprise-host>:8000/notify/alerts -d 'body=te
 ## Testing
 
 `molecule/default/` renders the config template with sample creds and asserts each enabled target's
-URL scheme appears, and that a target with no credential is omitted (offline).
+URL scheme appears, and that a target with no credential is omitted. It then runs the role against a stand-in
+for Apprise: a first run pushes, a repeat changes nothing, a preview only reads.
