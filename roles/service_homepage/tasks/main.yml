@@ -85,3 +85,4 @@
 
 - name: Verify the Homepage HTTP endpoint answers
   ansible.builtin.include_tasks: health.yml
+  when: not ansible_check_mode # a preview started nothing

@@ -60,6 +60,17 @@
   loop: "{{ config_uptime_kuma_monitors }}"
   no_log: true
 
+- name: Check that no request header is empty
+  # A credential that was read as "" would otherwise replace the working one.
+  ansible.builtin.assert:
+    that: (item.headers | default({}, true)).values() | map('string') | map('trim') | reject('equalto', '') | list | length == (item.headers | default({}, true)) | length
+    fail_msg: "Monitor '{{ item.name }}' has an empty request header."
+    quiet: true
+  loop: "{{ _config_uptime_kuma_monitors | selectattr('headers', 'defined') | selectattr('headers', 'mapping') }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+
 - name: Reconcile Kuma
   ansible.builtin.command:
     argv:

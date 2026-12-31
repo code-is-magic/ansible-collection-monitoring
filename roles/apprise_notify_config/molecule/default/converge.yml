@@ -21,3 +21,40 @@
         src: "{{ playbook_dir }}/../../templates/apprise-config.yml.j2"
         dest: "{{ render_dir }}/config.yml"
         mode: "0644"
+    - name: Start from an Apprise that holds nothing
+      ansible.builtin.file: { path: "{{ render_dir }}/{{ item }}", state: absent }
+      loop: [held, requests]
+    - name: Exercise the push against a stand-in for Apprise
+      block:
+        - name: Start the stand-in
+          ansible.builtin.command:
+            argv: ["{{ ansible_playbook_python }}", "{{ playbook_dir }}/fake_apprise.py", "18765", "{{ render_dir }}"]
+          async: 120
+          poll: 0
+          register: _server
+          changed_when: false
+        - name: Wait for it
+          ansible.builtin.wait_for: { host: 127.0.0.1, port: 18765, timeout: 20 }
+        - name: Preview, push, repeat, preview a change, change
+          ansible.builtin.command:
+            argv: "{{ ['ansible-playbook', '-i', 'localhost,', '-c', 'local', playbook_dir ~ '/push_case.yml', '-e', 'secret=' ~ item.secret] + (['--check'] if item.check else []) }}"
+          loop:
+            - { secret: first-app-password, check: true }
+            - { secret: first-app-password, check: false }
+            - { secret: first-app-password, check: false }
+            - { secret: second-app-password, check: true }
+            - { secret: second-app-password, check: false }
+          register: _runs
+          changed_when: false
+        - name: Keep what they printed
+          ansible.builtin.copy:
+            dest: "{{ render_dir }}/runs.json"
+            content: "{{ _runs.results | map(attribute='stdout') | list | to_json }}"
+            mode: "0600"
+      always:
+        - name: Stop the stand-in
+          ansible.builtin.async_status: { jid: "{{ _server.ansible_job_id }}", mode: cleanup }
+        - name: End its process
+          ansible.builtin.command: { argv: [pkill, -f, "fake_apprise.py 18765"] }
+          changed_when: false
+          failed_when: false

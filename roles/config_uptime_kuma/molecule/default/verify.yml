@@ -13,7 +13,7 @@
     - name: Confirm every independent case completed
       ansible.builtin.assert:
         that:
-          - (_results.content | b64decode | from_json | length) == 15
+          - (_results.content | b64decode | from_json | length) == 16
           - "'changed=0' in (_results.content | b64decode | from_json).repeat"
           - "'changed=0' in (_results.content | b64decode | from_json)['key-repeat']"
 

@@ -87,6 +87,7 @@
       loop: "{{ _txe_selected }}"
       loop_control:
         label: "{{ item.name }}"
+      register: _txe_scripts
 
     - name: Install the systemd services
       ansible.builtin.copy:
@@ -108,6 +109,7 @@
       loop: "{{ _txe_selected }}"
       loop_control:
         label: "{{ item.name }}"
+      register: _txe_services
       notify: Reload systemd
 
     - name: Install the systemd timers
@@ -147,116 +149,126 @@
       loop_control:
         label: "{{ item.name }}.timer"
 
-    - name: Run each exporter once now
-      # So the read-back below has something to check, and so metrics exist immediately rather than
-      # after the first timer tick.
-      #
-      # ALWAYS REPORTS CHANGED, by design. A Type=oneshot unit is inactive once it has finished, so
-      # `state: started` genuinely starts it every run. That is the intended behaviour here — this
-      # is a sampling command, not a service to converge — and the surrounding tasks ARE idempotent,
-      # so a repeat run shows exactly this one task as changed and nothing else. Suppressing it with
-      # changed_when: false would hide a real action rather than make the role more idempotent.
+    - name: Look for each exporter's output
+      ansible.builtin.stat:
+        path: "{{ txe_collector_dir }}/{{ item.out }}"
+      loop: "{{ _txe_selected }}"
+      loop_control:
+        label: "{{ item.out }}"
+      register: _txe_output
+
+    - name: Run each exporter once after a change
+      # So the read-back below checks what was just installed, and so metrics exist immediately rather
+      # than after the first timer tick. Only after a change, or with no output yet: a Type=oneshot unit
+      # is inactive once it has finished, so `state: started` starts it, and reports changed, every time.
       ansible.builtin.systemd:
         name: "{{ item.name }}.service"
         state: started
       loop: "{{ _txe_selected }}"
       loop_control:
         label: "{{ item.name }}.service"
+        index_var: _txe_index
+      when: >-
+        _txe_scripts.results[_txe_index] is changed or _txe_services.results[_txe_index] is changed
+        or not _txe_output.results[_txe_index].stat.exists
 
-    - name: Read the emitted metrics back
-      # The unit is Type=oneshot and the script fails soft, so a green systemd start proves only
-      # that the script RAN — not that it produced anything. This checks the actual output.
-      ansible.builtin.command:
-        argv: [cat, "{{ txe_collector_dir }}/{{ item.out }}"]
-      register: _txe_read
-      changed_when: false
-      failed_when: false
-      loop: "{{ _txe_selected }}"
-      loop_control:
-        label: "{{ item.out }}"
+    - name: Prove the output
+      when: not ansible_check_mode # a preview installed and ran nothing
+      block:
+        - name: Read the emitted metrics back
+          # The unit is Type=oneshot and the script fails soft, so a green systemd start proves only
+          # that the script RAN — not that it produced anything. This checks the actual output.
+          ansible.builtin.command:
+            argv: [cat, "{{ txe_collector_dir }}/{{ item.out }}"]
+          register: _txe_read
+          changed_when: false
+          failed_when: false
+          loop: "{{ _txe_selected }}"
+          loop_control:
+            label: "{{ item.out }}"
 
-    - name: HARD GATE — every installed exporter must have emitted at least one sample
-      # Counts non-comment lines. A file of only HELP/TYPE headers means the exporter found nothing
-      # and would leave the dashboard silently empty.
-      ansible.builtin.assert:
-        that:
-          - (item.stdout_lines | default([]) | reject('match', '^#') | list | length) > 0
-        fail_msg: >-
-          {{ item.item.name }} produced no samples in {{ txe_collector_dir }}/{{ item.item.out }}.
-          Run /usr/local/bin/{{ item.item.src }} by hand on {{ inventory_hostname }} to see why.
-        success_msg: >-
-          {{ item.item.name }}: {{ item.stdout_lines | default([]) | reject('match', '^#')
-             | list | length }} samples.
-        quiet: true
-      loop: "{{ _txe_read.results }}"
-      loop_control:
-        label: "{{ item.item.name }}"
+        - name: HARD GATE — every installed exporter must have emitted at least one sample
+          # Counts non-comment lines. A file of only HELP/TYPE headers means the exporter found nothing
+          # and would leave the dashboard silently empty.
+          ansible.builtin.assert:
+            that:
+              - (item.stdout_lines | default([]) | reject('match', '^#') | list | length) > 0
+            fail_msg: >-
+              {{ item.item.name }} produced no samples in {{ txe_collector_dir }}/{{ item.item.out }}.
+              Run /usr/local/bin/{{ item.item.src }} by hand on {{ inventory_hostname }} to see why.
+            success_msg: >-
+              {{ item.item.name }}: {{ item.stdout_lines | default([]) | reject('match', '^#')
+                 | list | length }} samples.
+            quiet: true
+          loop: "{{ _txe_read.results }}"
+          loop_control:
+            label: "{{ item.item.name }}"
 
-    - name: HARD GATE — the exposition format must actually PARSE
-      # A sample count proves the file has content, NOT that Prometheus can read it. The text format
-      # allows exactly one HELP line per metric name, and a second one makes node_exporter reject
-      # the WHOLE FILE with node_textfile_scrape_error=1 while the file sits on disk looking
-      # perfectly healthy — valid samples, every series dropped, and the sample-count gate above
-      # passing clean.
-      #
-      # Checked structurally rather than by shelling out to promtool, which a target host usually
-      # does not have. Duplicate HELP/TYPE per metric name is the failure this catches.
-      vars:
-        _help_names: >-
-          {{ item.stdout_lines | default([]) | select('match', '^# HELP ')
-             | map('regex_replace', '^# HELP (\S+).*$', '\1') | list }}
-        _type_names: >-
-          {{ item.stdout_lines | default([]) | select('match', '^# TYPE ')
-             | map('regex_replace', '^# TYPE (\S+).*$', '\1') | list }}
-      ansible.builtin.assert:
-        that:
-          - (_help_names | length) == (_help_names | unique | length)
-          - (_type_names | length) == (_type_names | unique | length)
-        fail_msg: >-
-          {{ txe_collector_dir }}/{{ item.item.out }} is NOT valid Prometheus exposition format:
-          duplicate HELP for {{ _help_names | difference(_help_names | unique) | unique }},
-          duplicate TYPE for {{ _type_names | difference(_type_names | unique) | unique }}.
-          node_exporter would silently drop every series in this file. Each metric name gets
-          exactly ONE HELP and ONE TYPE line, however long.
-        success_msg: >-
-          {{ item.item.name }}: exposition format valid
-          ({{ _help_names | length }} metrics documented).
-        quiet: true
-      loop: "{{ _txe_read.results }}"
-      loop_control:
-        label: "{{ item.item.name }}"
+        - name: HARD GATE — the exposition format must actually PARSE
+          # A sample count proves the file has content, NOT that Prometheus can read it. The text format
+          # allows exactly one HELP line per metric name, and a second one makes node_exporter reject
+          # the WHOLE FILE with node_textfile_scrape_error=1 while the file sits on disk looking
+          # perfectly healthy — valid samples, every series dropped, and the sample-count gate above
+          # passing clean.
+          #
+          # Checked structurally rather than by shelling out to promtool, which a target host usually
+          # does not have. Duplicate HELP/TYPE per metric name is the failure this catches.
+          vars:
+            _help_names: >-
+              {{ item.stdout_lines | default([]) | select('match', '^# HELP ')
+                 | map('regex_replace', '^# HELP (\S+).*$', '\1') | list }}
+            _type_names: >-
+              {{ item.stdout_lines | default([]) | select('match', '^# TYPE ')
+                 | map('regex_replace', '^# TYPE (\S+).*$', '\1') | list }}
+          ansible.builtin.assert:
+            that:
+              - (_help_names | length) == (_help_names | unique | length)
+              - (_type_names | length) == (_type_names | unique | length)
+            fail_msg: >-
+              {{ txe_collector_dir }}/{{ item.item.out }} is NOT valid Prometheus exposition format:
+              duplicate HELP for {{ _help_names | difference(_help_names | unique) | unique }},
+              duplicate TYPE for {{ _type_names | difference(_type_names | unique) | unique }}.
+              node_exporter would silently drop every series in this file. Each metric name gets
+              exactly ONE HELP and ONE TYPE line, however long.
+            success_msg: >-
+              {{ item.item.name }}: exposition format valid
+              ({{ _help_names | length }} metrics documented).
+            quiet: true
+          loop: "{{ _txe_read.results }}"
+          loop_control:
+            label: "{{ item.item.name }}"
 
-    - name: Confirm the collector accepted the file, where a scraper is present
-      # The definitive check: node_exporter's own verdict. node_textfile_scrape_error goes to 1 for
-      # ANY parse failure, including ones the structural check above does not model. Skipped where
-      # nothing serves :9100 (hosts scraped by Alloy), since there the collector lives in Alloy.
-      ansible.builtin.uri:
-        url: "http://127.0.0.1:9100/metrics"
-        return_content: true
-      register: _txe_scrape
-      failed_when: false
-      changed_when: false
+        - name: Confirm the collector accepted the file, where a scraper is present
+          # The definitive check: node_exporter's own verdict. node_textfile_scrape_error goes to 1 for
+          # ANY parse failure, including ones the structural check above does not model. Skipped where
+          # nothing serves :9100 (hosts scraped by Alloy), since there the collector lives in Alloy.
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:9100/metrics"
+            return_content: true
+          register: _txe_scrape
+          failed_when: false
+          changed_when: false
 
-    - name: HARD GATE — node_exporter must not be reporting a textfile parse error
-      # MATCHED ON A WHOLE LINE, not as a substring of the page. The obvious
-      # `'node_textfile_scrape_error 1' not in content` is WRONG and fails against a perfectly
-      # healthy exporter: the metric's own HELP text reads "1 if there was an error opening or
-      # reading a file, 0 otherwise", so the needle appears in the documentation line regardless of
-      # the value. Select the sample line and compare the value.
-      vars:
-        _txe_err: >-
-          {{ (_txe_scrape.content | default('')).splitlines()
-             | select('match', '^node_textfile_scrape_error( |\{)') | list }}
-      ansible.builtin.assert:
-        that:
-          - _txe_err | select('search', '\s1(\.0+)?$') | list | length == 0
-        fail_msg: >-
-          node_exporter on {{ inventory_hostname }} reports node_textfile_scrape_error=1 — it is
-          REJECTING a file in {{ txe_collector_dir }}, so those metrics do not exist in Prometheus
-          despite being written to disk. See: journalctl -u node_exporter | grep textfile
-        success_msg: "node_exporter parsed the textfile metrics cleanly."
-        quiet: true
-      when: (_txe_scrape.status | default(0)) == 200
+        - name: HARD GATE — node_exporter must not be reporting a textfile parse error
+          # MATCHED ON A WHOLE LINE, not as a substring of the page. The obvious
+          # `'node_textfile_scrape_error 1' not in content` is WRONG and fails against a perfectly
+          # healthy exporter: the metric's own HELP text reads "1 if there was an error opening or
+          # reading a file, 0 otherwise", so the needle appears in the documentation line regardless of
+          # the value. Select the sample line and compare the value.
+          vars:
+            _txe_err: >-
+              {{ (_txe_scrape.content | default('')).splitlines()
+                 | select('match', '^node_textfile_scrape_error( |\{)') | list }}
+          ansible.builtin.assert:
+            that:
+              - _txe_err | select('search', '\s1(\.0+)?$') | list | length == 0
+            fail_msg: >-
+              node_exporter on {{ inventory_hostname }} reports node_textfile_scrape_error=1 — it is
+              REJECTING a file in {{ txe_collector_dir }}, so those metrics do not exist in Prometheus
+              despite being written to disk. See: journalctl -u node_exporter | grep textfile
+            success_msg: "node_exporter parsed the textfile metrics cleanly."
+            quiet: true
+          when: (_txe_scrape.status | default(0)) == 200
 
     - name: Report
       ansible.builtin.debug:

@@ -1,0 +1,14 @@
+---
+- name: Push the notification targets
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Run the role
+      ansible.builtin.include_role:
+        name: apprise_notify_config
+      vars:
+        apprise_notify_base_url: http://127.0.0.1:18765
+        apprise_notify_ha_enabled: false
+        apprise_notify_email_user: sender@example.com
+        apprise_notify_email_password: "{{ secret }}"
+        apprise_notify_email_to: dest@example.com
