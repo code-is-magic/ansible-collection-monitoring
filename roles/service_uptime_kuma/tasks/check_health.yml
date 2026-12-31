@@ -3,6 +3,7 @@
   ansible.builtin.include_tasks: check_container.yml
   vars:
     _uptime_kuma_check_name: "{{ uptime_kuma_container_name }}"
+    _uptime_kuma_check_retries: 12 # A container can still be starting when compose returns.
 
 - name: Resolve the Kuma HTTP endpoint
   ansible.builtin.include_tasks: resolve_health_url.yml

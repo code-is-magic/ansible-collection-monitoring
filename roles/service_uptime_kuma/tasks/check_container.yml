@@ -8,6 +8,9 @@
       - '{% raw %}{{.State.Status}}{% endraw %}'
       - "{{ _uptime_kuma_check_name }}"
   register: _uptime_kuma_inspect
+  until: _uptime_kuma_inspect.rc == 0 and _uptime_kuma_inspect.stdout | trim == 'running'
+  retries: "{{ _uptime_kuma_check_retries | default(1) }}"
+  delay: 5
   changed_when: false
   failed_when: false
   check_mode: false # Docker inspect is read-only.

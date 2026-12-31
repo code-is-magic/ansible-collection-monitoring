@@ -1,0 +1,28 @@
+---
+- name: Find caller dashboards with bundled filenames
+  ansible.builtin.find:
+    paths: "{{ grafana_dashboards_src }}"
+    patterns: "{{ grafana_dashboards | map('regex_replace', '$', '.json') | list }}"
+    recurse: true
+    # The copy follows links, so linked files and directories collide like real ones.
+    file_type: any
+    follow: true
+  delegate_to: localhost
+  become: false
+  register: _grafana_dashboard_collisions
+  when:
+    - grafana_dashboards | length > 0
+    - grafana_dashboards_src | length > 0
+
+- name: Reject duplicate dashboard filenames
+  ansible.builtin.assert:
+    that:
+      - _grafana_dashboard_collisions.skipped_paths | default({}) | length == 0
+      - _grafana_dashboard_collisions.matched == 0
+    fail_msg: >-
+      Cannot inspect grafana_dashboards_src or a selected bundled dashboard has a duplicate
+      filename: {{ _grafana_dashboard_collisions.files | map(attribute='path') | list | join(', ') }}.
+      Skipped paths: {{ _grafana_dashboard_collisions.skipped_paths | default({}) }}.
+  when:
+    - grafana_dashboards | length > 0
+    - grafana_dashboards_src | length > 0

@@ -14,6 +14,9 @@
     fail_msg: "grafana_admin_password + grafana_db_password must be supplied (from a secret store)."
     quiet: true
 
+- name: Check selected dashboard filenames
+  ansible.builtin.include_tasks: _check_dashboards.yml
+
 - name: Deploy config
   ansible.builtin.include_role:
     name: richard_lynch.common.deployment_config
@@ -45,6 +48,11 @@
   register: _grafana_dashboards
   when: grafana_dashboards_src | length > 0
 
+- name: Provision selected bundled dashboards
+  ansible.builtin.include_tasks: _copy_dashboards.yml
+  vars:
+    _grafana_bundled_dir: "{{ role_path }}/dashboards"
+
 - name: Ensure the shared monitoring network exists
   community.docker.docker_network:
     name: "{{ grafana_network }}"
@@ -61,4 +69,4 @@
   community.docker.docker_compose_v2:
     project_src: "{{ grafana_config_dir }}"
     state: restarted
-  when: deployment_config_changed or (_grafana_dashboards.changed | default(false))
+  when: deployment_config_changed or (_grafana_dashboards.changed | default(false)) or (_grafana_bundled_dashboards.changed | default(false))

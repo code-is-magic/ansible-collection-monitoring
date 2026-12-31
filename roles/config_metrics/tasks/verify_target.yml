@@ -50,6 +50,6 @@
       - config_metrics_target_scrape_url | default('') | length == 0 or _config_metrics_diagnostics | length == 1
     fail_msg: >-
       Scrape pool {{ config_metrics_target_scrape_pool }}: {{ _config_metrics_diagnostics | length }} target(s) matched;
-      health and lastError: {{ _config_metrics_diagnostics | map(attribute='health', default='unknown') | map('regex_replace', '^(?!(up|down|unknown)$).+$', 'unknown') | list }};
-      {{ _config_metrics_diagnostics | map(attribute='lastError', default='') | map('regex_replace', '(?i)https?://[^ "<>]+', '[redacted URL]') | list }}.
+      health: {{ _config_metrics_diagnostics | map(attribute='health', default='unknown') | map('regex_replace', '^(?!(up|down|unknown)$).+$', 'unknown') | list }}.
+      Prometheus's targets page shows the scrape error; it can contain a credential, so it is not printed here.
     quiet: true

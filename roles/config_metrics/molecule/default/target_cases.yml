@@ -3,6 +3,7 @@
   ansible.builtin.file:
     path: "{{ _tmp }}/targets.port"
     state: absent
+  changed_when: false
 - name: Start the local targets API
   ansible.builtin.command:
     argv: ["{{ ansible_playbook_python }}", "{{ playbook_dir }}/fixtures/targets.py", "{{ _tmp }}/targets.port"]

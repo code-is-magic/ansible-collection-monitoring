@@ -26,6 +26,6 @@
     that:
       - "(item.expected == 'passed' and _target_result == 'passed') or (item.expected != 'passed' and item.expected in _target_result)"
       - "'fixture-secret' not in _target_result"
-      - "item.pool != 'down' or item.expected == 'passed' or ('down' in _target_result and '[redacted URL]' in _target_result)"
+      - "item.pool != 'down' or item.expected == 'passed' or 'down' in _target_result"
     fail_msg: "Target verification case {{ item.pool }} did not produce the expected safe result."
     quiet: true
