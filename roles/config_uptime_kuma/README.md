@@ -23,12 +23,18 @@ Notification secrets cannot be compared reliably on read-back and are not rotate
 DNS monitors require `dns_resolve_server` on each monitor or in `config_uptime_kuma_monitor_defaults` (there is no implicit resolver). Push monitor tokens are retained on updates. The bundled `files/push_token.py` reads a push token;
 it reads one JSON document from stdin with `url`, `username`, `password`, and `name`. Its output is sensitive and any calling Ansible task must use `no_log: true`.
 
-The role supplies Liquid templates `config_uptime_kuma_title_template`,
-`config_uptime_kuma_body_template`, `config_uptime_kuma_apprise_template`, and
-`config_uptime_kuma_alertmanager_template` for use in notification `config` fields. The caller
-chooses which fields receive them. `config_uptime_kuma_source` defaults to `Uptime Kuma`;
+A notification's optional `message` puts one of the role's Liquid messages in its `config`. A field that
+`config` already sets wins.
+
+- `email`: `customSubject` and `customBody`, for `smtp`.
+- `apprise`: `webhookCustomBody`, for a `webhook` to Apprise.
+- `alertmanager`: `webhookCustomBody`, for a `webhook` to Alertmanager's `/api/v2/alerts`.
+
+A `webhook` also needs `webhookContentType: custom` in its `config` for that. Do not name the
+`config_uptime_kuma_*_template` options inside `config`: they do not exist yet when Ansible checks the
+role's options. `config_uptime_kuma_source` defaults to `Uptime Kuma`;
 `config_uptime_kuma_investigate` defaults to an empty string and, when set, adds an instruction.
-Template values can be overridden. Alertmanager customization options are:
+The templates themselves are options too and can be replaced. Alertmanager customization options are:
 
 - `config_uptime_kuma_extra_labels` (default `{}`): additional static label names and values.
 - `config_uptime_kuma_alert_origin` (default `""`): origin text; empty uses `Uptime Kuma, `
@@ -53,6 +59,15 @@ alerts a seven-day expiry, test alerts two minutes, and resolves other states im
       interval: 60
       max_retries: 3
       accepted_statuscodes: ["200-299"]
+    config_uptime_kuma_notifications:
+      - name: alerts
+        type: webhook
+        is_default: true
+        message: apprise
+        config:
+          webhookURL: https://apprise.example.com/notify/alerts
+          webhookContentType: custom
+          webhookAdditionalHeaders: '{"Content-Type": "application/json"}'
     config_uptime_kuma_monitors:
       - name: homepage
         type: http

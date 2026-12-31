@@ -58,13 +58,17 @@ require(rc == 0, 'creation failed')
 for name in ('channel-good', 'monitor-one', 'monitor-two'):
     require(f'{name}: created' in out, f'creation did not report {name}')
 created = json.loads(state.read_text())
-require(len(created['notifications']) == 1 and len(created['monitors']) == 2,
+require(len(created['notifications']) == 2 and len(created['monitors']) == 2,
         'creation did not persist all objects')
 results['create'] = recap
+mail, hook = created['notifications']
+require(mail['customSubject'] == 'kept' and 'heartbeatJSON' in mail['customBody'], 'the email message was not applied')
+require('"alertname"' in hook['webhookCustomBody'], 'the Alertmanager message was not applied')
+require('message' not in mail and 'message' not in hook, 'the role option reached Kuma')
 before = state.read_bytes()
 rc, out, recap = run('repeat')
 require(rc == 0 and re.search(r'changed=0\b', recap), 'repeat was not unchanged')
-require(re.search(r'unchanged[^\n]*3', out), 'repeat did not report three unchanged objects')
+require(re.search(r'unchanged[^\n]*4', out), 'repeat did not report four unchanged objects')
 require(state.read_bytes() == before, 'repeat changed state bytes')
 results['repeat'] = recap
 live = json.loads(state.read_text())
@@ -79,6 +83,10 @@ require(len(live['monitors']) == 1 and live['monitors'][0]['name'] == 'monitor-o
         and live['monitors'][0]['interval'] == 60, 'drift was not repaired')
 results['drift'] = recap
 before = state.read_bytes()
+rc, out, recap = run('message')
+require(rc != 0 and 'must be email, apprise or alertmanager' in out and state.read_bytes() == before,
+        'an unknown message was accepted')
+results['message'] = recap
 rc, out, recap = run('login')
 require(rc != 0 and 'login' in out and 'login rejected' in out and '[REDACTED]' in out,
         'login failure did not report a redacted reason')

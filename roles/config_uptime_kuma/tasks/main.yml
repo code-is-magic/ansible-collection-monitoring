@@ -17,6 +17,35 @@
       - config_uptime_kuma_password is defined and config_uptime_kuma_password | length > 0
   no_log: true
 
+- name: Check that each notification names a known message
+  ansible.builtin.assert:
+    that: config_uptime_kuma_notifications | selectattr('message', 'defined') | rejectattr('message', 'in', ['email', 'apprise', 'alertmanager']) | list | length == 0
+    fail_msg: "A notification's message must be email, apprise or alertmanager."
+    quiet: true
+
+# A caller cannot name the templates in `config`: Ansible reads every option before the role's first task.
+- name: Clear previous notification definitions
+  ansible.builtin.set_fact:
+    _config_uptime_kuma_notifications: []
+  no_log: true
+
+- name: Put each notification's message in its config
+  vars:
+    _messages:
+      email:
+        customSubject: "{{ config_uptime_kuma_title_template }}"
+        customBody: "{{ config_uptime_kuma_body_template }}"
+      apprise:
+        webhookCustomBody: "{{ config_uptime_kuma_apprise_template }}"
+      alertmanager:
+        webhookCustomBody: "{{ config_uptime_kuma_alertmanager_template }}"
+  ansible.builtin.set_fact:
+    _config_uptime_kuma_notifications: >-
+      {{ _config_uptime_kuma_notifications
+         + [item | combine({'config': _messages[item.message] | combine(item.config | default({}))} if item.message is defined else {})] }}
+  loop: "{{ config_uptime_kuma_notifications }}"
+  no_log: true
+
 - name: Prepare the client interpreter
   ansible.builtin.include_tasks: _client.yml
 
@@ -39,7 +68,7 @@
       - "{{ lookup('ansible.builtin.file', role_path ~ '/files/reconcile_kuma.py') }}"
     stdin: >-
       {{ {'url': config_uptime_kuma_url, 'username': config_uptime_kuma_username,
-          'password': config_uptime_kuma_password, 'notifications': config_uptime_kuma_notifications,
+          'password': config_uptime_kuma_password, 'notifications': _config_uptime_kuma_notifications,
           'monitors': _config_uptime_kuma_monitors, 'test_notifications': config_uptime_kuma_test_notifications | bool,
           'check': ansible_check_mode} | to_json }}
   check_mode: false

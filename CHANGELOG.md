@@ -11,6 +11,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.6.1] — 2026-12-31
+
+### Fixed
+
+- `config_uptime_kuma`: a notification can now use the role's messages, through its new key `message` (`email`, `apprise` or `alertmanager`). Naming the template options in `config`, as the README said, failed because Ansible reads every option before the role defines them.
+
 ## [1.6.0] — 2026-12-31
 
 ### Added

@@ -10,6 +10,7 @@
 # Entrypoint:      main
 
 # Notification definitions.
+# The optional key message (email, apprise or alertmanager) puts that message in the config.
 config_uptime_kuma_notifications__default: []
 
 # Monitor definitions.

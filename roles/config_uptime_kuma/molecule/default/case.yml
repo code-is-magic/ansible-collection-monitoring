@@ -14,7 +14,10 @@
         config_uptime_kuma_python: "{{ ansible_playbook_python }}"
         config_uptime_kuma_notifications: >-
           {{ [{'name': 'channel-good', 'type': 'smtp', 'is_default': true,
-              'config': {'smtpPassword': config_uptime_kuma_password ~ '-smtp'}}]
+              'message': 'sms' if case == 'message' else 'email',
+              'config': {'smtpPassword': config_uptime_kuma_password ~ '-smtp', 'customSubject': 'kept'}},
+              {'name': 'channel-hook', 'type': 'webhook', 'message': 'alertmanager',
+               'config': {'webhookURL': 'https://example.com/hook', 'webhookContentType': 'custom'}}]
              + ([{'name': 'channel-bad', 'type': 'smtp'}] if case == 'channels' else []) }}
         config_uptime_kuma_test_notifications: "{{ case == 'channels' }}"
         config_uptime_kuma_monitors:
