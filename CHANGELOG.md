@@ -11,6 +11,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.6.3] — 2026-12-31
+
 ### Fixed
 
 - `service_homepage`: a repeat run no longer rewrites the dashboard config and restarts Homepage. The files now belong to `homepage_puid`, as the container sets them; the mode stays 0640.
