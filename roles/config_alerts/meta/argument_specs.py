@@ -12,7 +12,7 @@ argument_specs = ArgumentSpecs(
                 "Install one owner's Prometheus alert rules into the shared rules directory"
             ),
             description=[
-                "MECHANISM ONLY — this role does not own any alert rule. Rules are owned by the",
+                "The role installs caller-owned rules and optional named rule sets. Rules are owned by the",
                 "play that deploys the thing being alerted on: a rule about a VM's disk belongs to",
                 "the play that deploys that VM, not to a central alerting play. Each caller passes",
                 "its own rules and a unique owner name, and gets exactly one file in the rules",
@@ -48,6 +48,15 @@ argument_specs = ArgumentSpecs(
                         "thing being alerted on, not the alert topic: 'app-stack', 'vpn-link',",
                         "'gpu-host'. Restricted to [a-z0-9-] so it cannot escape the rules dir.",
                     ],
+                ),
+                "config_alerts_rule_sets": OptionSpec(
+                    type="list", elements="str", required=False, default=[],
+                    choices=['monitoring-core', 'host-baseline', 'homepage', 'uptime-kuma', 'alertmanager-delivery'],
+                    description=["Named optional rule sets to append to caller-supplied groups."],
+                ),
+                "config_alerts_rule_set_options": OptionSpec(
+                    type="dict", required=False, default={},
+                    description=["Rule set names mapped to parameters; hints map unprefixed alert names to text."],
                 ),
                 "config_alerts_groups": OptionSpec(
                     type="list",

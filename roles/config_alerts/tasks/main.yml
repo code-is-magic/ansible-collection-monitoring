@@ -7,6 +7,9 @@
   # default can never be declared-but-dead (the variable evaluating Undefined at run time).
   ansible.builtin.include_tasks: _resolve_defaults.yml
 
+- name: Build the requested named rule sets
+  ansible.builtin.include_tasks: _build_rule_sets.yml
+
 - name: Validate the owner name
   # The owner becomes a filename. Without this an owner of '../prometheus' would write outside the
   # rules directory, and one containing a glob character would be matched by the *.yml rule_files
@@ -26,9 +29,9 @@
   # silently remove this owner's entire alert coverage while reporting success.
   ansible.builtin.assert:
     that:
-      - config_alerts_groups | length > 0
+      - _car_groups | length > 0
     fail_msg: >-
-      config_alerts_state=present requires config_alerts_groups. Pass state=absent to remove
+      config_alerts_state=present requires config_alerts_groups or a named rule set. Pass state=absent to remove
       owner '{{ config_alerts_owner }}' instead of installing an empty rule set.
   when: config_alerts_state == 'present'
 
@@ -56,7 +59,7 @@
       # (rule_files: /etc/prometheus/rules/*.yml), so other files here belong to other owners and
       # are none of this owner's business. Cleanup is the owner's job: the same play removes this
       # file by calling config_alerts with state=absent.
-      {{ {'groups': config_alerts_groups} | to_nice_yaml(indent=2, width=120) }}
+      {{ {'groups': _car_groups} | to_nice_yaml(indent=2, width=120) }}
 
 - name: Ensure the rules directory exists
   ansible.builtin.file:

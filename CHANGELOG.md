@@ -11,6 +11,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `config_alerts` and `config_log_alerts` offer optional named alert rule sets with configurable expressions and annotations.
+- Named rule sets preserve alert details in summaries and accept optional per-alert hints.
+
 ## [1.5.1] — 2026-12-30
 
 ### Changed

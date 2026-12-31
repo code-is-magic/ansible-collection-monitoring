@@ -2,7 +2,7 @@
 
 Install **one owner's** Prometheus alert rules into the shared rules directory.
 
-This role is a **mechanism**. It owns no alert rule and never will. Rules are owned by the play that
+This role installs caller-owned rules and optional ready-made rule sets. Rules are owned by the play that
 deploys the thing being alerted on — a rule about a VM's disk belongs to the play that deploys that
 VM, not to a central alerting play. This role's whole job is to get one owner's rules onto the
 monitoring host safely, and to prove they took effect.
@@ -94,6 +94,73 @@ these resolve.
   The `until:` loop is followed by an explicit assert, because a retry loop that exhausts its
   retries otherwise reports green.
 
+## Named rule sets
+
+`config_alerts_rule_sets` defaults to `[]`. Selected groups are appended to
+`config_alerts_groups`. `config_alerts_rule_set_options` defaults to `{}` and maps
+selected set names to parameter mappings. Unknown sets, parameters and hint alert names fail. The owner still
+selects the destination filename. Go-template labels are kept intact.
+
+```yaml
+config_alerts_rule_sets: [monitoring-core]
+config_alerts_rule_set_options:
+  monitoring-core:
+    group_name: example-group
+    hints:
+      PrometheusScrapingNothing: Check the service logs
+```
+
+**S1 · `monitoring-core`.** Parameters and defaults:
+
+Values are inserted into the query as they are. In a regex or matcher, write a backslash the way PromQL and LogQL
+strings need it (`\\.` for a literal dot).
+A hint that holds a Go template (`{{ $labels.x }}`) needs `!unsafe` in front of the string in a vars file.
+`uptime-kuma` copies the monitor's URL into the `instance` label, so keep credentials out of monitored URLs.
+
+- **S1a** `group_name`: `monitoring-core`.
+- **S1b** `hints`: `{}`; maps unprefixed alert names to text appended to their descriptions.
+- **S1e** `minimum_healthy_targets`: `4`.
+- **S1f** `agent_job_pattern`: `integrations/.*`.
+
+**S2 · `host-baseline`.** Parameters and defaults:
+
+- **S2a** `group_name`: `host-baseline`.
+- **S2b** `hints`: `{}`; maps unprefixed alert names to text appended to their descriptions.
+- **S2e** `host_role`: `host`.
+- **S2f** `filesystem_job_pattern`: `integrations/.*`.
+- **S2g** `disk_mountpoint_matcher`: `mountpoint!="/mnt/storage"`.
+- **S2h** `excluded_filesystem_types`: `tmpfs|overlay|squashfs|ramfs|fuse.*|vfat`.
+- **S2i** `disk_percent`: `90`.
+- **S2j** `disk_free_bytes`: `250e9`.
+- **S2k** `disk_critical_percent`: `97`.
+- **S2l** `memory_percent`: `90`.
+- **S2m** `readonly_excluded_filesystem_types`: `tmpfs|overlay|squashfs`.
+- **S2n** `readonly_excluded_mountpoints`: `/sysroot(/.*)?|/usr/share/.*`.
+
+**S3 · `homepage`.** Parameters and defaults:
+
+- **S3a** `group_name`: `homepage`.
+- **S3b** `hints`: `{}`; maps unprefixed alert names to text appended to their descriptions.
+- **S3e** `homepage_container`: `homepage`.
+- **S3f** `homepage_instance`: `monitoring`.
+
+**S4 · `uptime-kuma`.** Parameters and defaults:
+
+- **S4a** `group_name`: `uptime-kuma`.
+- **S4b** `hints`: `{}`; maps unprefixed alert names to text appended to their descriptions.
+- **S4e** `uptime_job`: `uptime-kuma`.
+- **S4f** `site_name`: `monitored site`.
+
+**S5 · `alertmanager-delivery`.** Parameters and defaults:
+
+- **S5a** `group_name`: `alertmanager-delivery`.
+- **S5b** `hints`: `{}`; maps unprefixed alert names to text appended to their descriptions.
+- **S5e** `alert_name_prefix`: ``. Applies to both rules of the set.
+- **S5f** `instance`: required, non-empty instance label.
+- **S5g** `alertmanager_component`: `alertmanager`.
+- **S5h** `service_name`: `alertmanager`.
+- **S5i** `site_name`: `monitored site`.
+
 ## Options
 
 See `meta/argument_specs.py` — the source of truth. `defaults/main.yml` and
@@ -102,7 +169,9 @@ See `meta/argument_specs.py` — the source of truth. `defaults/main.yml` and
 | option | default | notes |
 |---|---|---|
 | `config_alerts_owner` | *required* | Becomes `<owner>.yml`. Must be unique across callers; `[a-z0-9-]` only, so it cannot escape the rules directory. |
-| `config_alerts_groups` | `[]` | Prometheus rule groups verbatim: `[{name, rules[]}]`. Required when `state=present`. |
+| `config_alerts_rule_sets` | `[]` | Named rule sets to append to the supplied groups. |
+| `config_alerts_rule_set_options` | `{}` | Parameters keyed by selected rule set. |
+| `config_alerts_groups` | `[]` | Prometheus rule groups verbatim. With `state=present`, supply groups or select a named set. |
 | `config_alerts_state` | `present` | `absent` removes this owner's file. |
 | `config_alerts_dir` | `/opt/prometheus/config/rules` | Host path; appears as `/etc/prometheus/rules` in the container. |
 | `config_alerts_validate` | `true` | promtool before install. |

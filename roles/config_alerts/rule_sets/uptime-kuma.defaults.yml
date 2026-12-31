@@ -1,0 +1,5 @@
+---
+group_name: uptime-kuma
+hints: {}
+uptime_job: uptime-kuma
+site_name: monitored site

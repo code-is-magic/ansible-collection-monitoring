@@ -22,6 +22,28 @@
     _tmp: /tmp/molecule-config-log-alerts
 
   tasks:
+    - name: Build the log rule set through the role's own task
+      ansible.builtin.include_role:
+        name: config_log_alerts
+        tasks_from: _build_rule_sets.yml
+      vars:
+        config_log_alerts_groups: []
+        config_log_alerts_rule_sets: [log-pipeline]
+        config_log_alerts_rule_set_options:
+          log-pipeline:
+            chatty_services: service-a|service-b
+
+    - name: Check the built log rules
+      ansible.builtin.assert:
+        that:
+          - _cla_groups | length == 1
+          - _cla_groups[0].name == 'log-pipeline'
+          - _cla_groups[0].rules | length == 4
+          - "'service-a|service-b' in _cla_groups[0].rules[3].expr"
+          - >-
+            _cla_groups[0] == (lookup('ansible.builtin.file', playbook_dir ~ '/../../../../tests/fixtures/alert_rule_sets/expected.json')
+            | from_json)['log-pipeline']
+
     - name: Make a render dir
       ansible.builtin.file:
         path: "{{ _tmp }}"

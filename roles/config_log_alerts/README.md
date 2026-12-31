@@ -2,7 +2,7 @@
 
 Install **one owner's** Loki LogQL alert rules into the ruler's tenant directory.
 
-This role is a **mechanism**. It owns no alert rule and never will. Rules are owned by the play that
+This role installs caller-owned rules and optional ready-made rule sets. Rules are owned by the play that
 deploys the thing being alerted on — a rule about a service's error rate belongs to the play that
 deploys that service, not to a central alerting play and not to `service_loki`. This role's whole
 job is to get one owner's LogQL rules into the Loki ruler safely, and to prove they took effect.
@@ -188,6 +188,41 @@ fail with `unexpected char '$'`.
   rendered content, so a converged run reports `changed=0`, and a second run of the same owner
   reports `changed=0` too.
 
+## Named rule sets
+
+`config_log_alerts_rule_sets` defaults to `[]`. Selected groups are appended to
+`config_log_alerts_groups`. `config_log_alerts_rule_set_options` defaults to `{}` and maps
+selected set names to parameter mappings. Unknown sets, parameters and hint alert names fail. The owner still
+selects the destination filename. Go-template labels are kept intact.
+
+```yaml
+config_log_alerts_rule_sets: [log-pipeline]
+config_log_alerts_rule_set_options:
+  log-pipeline:
+    group_name: example-group
+    hints:
+      ContainerLogsStopped: Check the service logs
+```
+
+**S1 · `log-pipeline`.** Parameters and defaults:
+
+Values are inserted into the query as they are. In a regex or matcher, write a backslash the way PromQL and LogQL
+strings need it (`\\.` for a literal dot).
+A hint that holds a Go template (`{{ $labels.x }}`) needs `!unsafe` in front of the string in a vars file.
+
+- **S1a** `group_name`: `log-pipeline`.
+- **S1b** `hints`: `{}`; maps unprefixed alert names to text appended to their descriptions.
+- **S1e** `alert_name_prefix`: ``. Applies to `ContainerLogsStopped` and `JournalLogsStopped` only.
+- **S1f** `interval`: `1m`.
+- **S1g** `container_selector`: `{platform="docker"}`.
+- **S1h** `journal_selector`: `{transport="journal"}`.
+- **S1i** `container_log_minimum`: `10`.
+- **S1j** `journal_log_minimum`: `15`.
+- **S1k** `error_log_minimum`: `10`.
+- **S1l** `error_baseline_multiplier`: `5`.
+- **S1m** `chatty_services`: `service-a|service-b`.
+- **S1n** `chatty_log_minimum`: `10`.
+
 ## Options
 
 See `meta/argument_specs.py` — the source of truth. `defaults/main.yml` and
@@ -196,7 +231,9 @@ See `meta/argument_specs.py` — the source of truth. `defaults/main.yml` and
 | option | default | notes |
 |---|---|---|
 | `config_log_alerts_owner` | *required* | Becomes `<owner>.yml`. Unique across callers; `[a-z0-9-]` only, so it cannot escape the tenant directory. |
-| `config_log_alerts_groups` | `[]` | Loki rule groups verbatim: `[{name, interval?, rules[]}]`. Required when `state=present`. |
+| `config_log_alerts_rule_sets` | `[]` | Named rule sets to append to the supplied groups. |
+| `config_log_alerts_rule_set_options` | `{}` | Parameters keyed by selected rule set. |
+| `config_log_alerts_groups` | `[]` | Loki rule groups verbatim: `[{name, interval?, rules[]}]`. Provide groups or select a named set when `state=present`. |
 | `config_log_alerts_state` | `present` | `absent` removes this owner's file. |
 | `config_log_alerts_container` | `loki` | For the `docker cp` and the directory write. |
 | `config_log_alerts_tenant` | `fake` | Must match `service_loki`'s `loki_ruler_tenant`. |

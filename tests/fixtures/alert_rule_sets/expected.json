@@ -1,0 +1,246 @@
+{
+  "alertmanager-delivery": {
+    "name": "alertmanager-delivery",
+    "rules": [
+      {
+        "alert": "AlertmanagerNotificationsFailing",
+        "annotations": {
+          "description": "Alertmanager on monitored site tried to hand a notification to its notification service and failed in the last 15 minutes, so alerts may not reach anyone.",
+          "summary": "The monitored site Alertmanager is failing to deliver notifications"
+        },
+        "expr": "increase(alertmanager_notifications_failed_total{component=\"alertmanager\"}[15m]) > 0",
+        "for": "0m",
+        "labels": {
+          "instance": "example.com",
+          "service_name": "alertmanager",
+          "severity": "critical"
+        }
+      },
+      {
+        "alert": "AlertmanagerConfigReloadFailed",
+        "annotations": {
+          "description": "It is still running the PREVIOUS config, so routing and inhibition may not be what the configuration says.",
+          "summary": "The monitored site Alertmanager rejected its last config reload"
+        },
+        "expr": "alertmanager_config_last_reload_successful{component=\"alertmanager\"} == 0",
+        "for": "5m",
+        "labels": {
+          "instance": "example.com",
+          "service_name": "alertmanager",
+          "severity": "critical"
+        }
+      }
+    ]
+  },
+  "homepage": {
+    "name": "homepage",
+    "rules": [
+      {
+        "alert": "HomepageContainerDown",
+        "annotations": {
+          "description": "The homepage container on the monitoring guest has been stopped for 10 minutes.",
+          "summary": "Homepage container is not running on {{ or $labels.node $labels.instance }}"
+        },
+        "expr": "docker_container_running{name=\"homepage\", instance=\"monitoring\"} == 0",
+        "for": "10m",
+        "labels": {
+          "severity": "warning"
+        }
+      },
+      {
+        "alert": "HomepageMetricsMissing",
+        "annotations": {
+          "description": "docker_container_running{name=\"homepage\"} has no series, so HomepageContainerDown cannot fire and the dashboard is effectively unmonitored.",
+          "summary": "No container metrics for the homepage \u2014 it is UNMONITORED"
+        },
+        "expr": "absent(docker_container_running{name=\"homepage\", instance=\"monitoring\"})",
+        "for": "30m",
+        "labels": {
+          "severity": "warning"
+        }
+      }
+    ]
+  },
+  "host-baseline": {
+    "name": "host-baseline",
+    "rules": [
+      {
+        "alert": "HostDown",
+        "annotations": {
+          "description": "No metrics from {{ or $labels.node $labels.component $labels.instance }} for 3m (target {{ $labels.instance }}).",
+          "summary": "Host down: {{ or $labels.node $labels.component $labels.instance }}"
+        },
+        "expr": "up{role=\"host\"} == 0",
+        "for": "3m",
+        "labels": {
+          "severity": "critical"
+        }
+      },
+      {
+        "alert": "DiskSpaceLow",
+        "annotations": {
+          "description": "The fullest real filesystem is {{ printf \"%.0f\" $value }}% full on {{ or $labels.node $labels.component $labels.instance }}, with less than 250 GB free (or above 97%).",
+          "summary": "Disk {{ printf \"%.0f\" $value }}% full on {{ or $labels.node $labels.component $labels.instance }}"
+        },
+        "expr": "max by (hostname, node, component, instance) (\n  (\n    (100 * (1 - (\n      node_filesystem_avail_bytes{job=~\"integrations/.*\",fstype!~\"tmpfs|overlay|squashfs|ramfs|fuse.*|vfat\",mountpoint!=\"/mnt/storage\"} /\n      node_filesystem_size_bytes{job=~\"integrations/.*\",fstype!~\"tmpfs|overlay|squashfs|ramfs|fuse.*|vfat\",mountpoint!=\"/mnt/storage\"})) > 90)\n    and on (instance, mountpoint)\n    (node_filesystem_avail_bytes{job=~\"integrations/.*\",fstype!~\"tmpfs|overlay|squashfs|ramfs|fuse.*|vfat\",mountpoint!=\"/mnt/storage\"} < 250e9)\n  )\n  or\n  (100 * (1 - (\n    node_filesystem_avail_bytes{job=~\"integrations/.*\",fstype!~\"tmpfs|overlay|squashfs|ramfs|fuse.*|vfat\",mountpoint!=\"/mnt/storage\"} /\n    node_filesystem_size_bytes{job=~\"integrations/.*\",fstype!~\"tmpfs|overlay|squashfs|ramfs|fuse.*|vfat\",mountpoint!=\"/mnt/storage\"})) > 97)\n)",
+        "for": "10m",
+        "labels": {
+          "severity": "warning"
+        }
+      },
+      {
+        "alert": "MemoryHigh",
+        "annotations": {
+          "description": "Memory usage is {{ printf \"%.0f\" $value }}% on {{ or $labels.node $labels.component $labels.instance }}.",
+          "summary": "Memory >90% on {{ or $labels.node $labels.component $labels.instance }}"
+        },
+        "expr": "100 * (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) > 90",
+        "for": "10m",
+        "labels": {
+          "severity": "warning"
+        }
+      },
+      {
+        "alert": "FilesystemReadOnly",
+        "annotations": {
+          "description": "The filesystem flipped to read-only, which ext4 does when the underlying device errors. Check `journalctl -k` for I/O errors on the backing device. Applications will fail with EIO shortly.",
+          "summary": "{{ $labels.mountpoint }} on {{ or $labels.node $labels.instance }} is READ-ONLY"
+        },
+        "expr": "node_filesystem_readonly{fstype!~\"tmpfs|overlay|squashfs\", mountpoint!~\"/sysroot(/.*)?|/usr/share/.*\"} == 1",
+        "for": "1m",
+        "labels": {
+          "severity": "critical"
+        }
+      }
+    ]
+  },
+  "log-pipeline": {
+    "interval": "1m",
+    "name": "log-pipeline",
+    "rules": [
+      {
+        "alert": "ContainerLogsStopped",
+        "annotations": {
+          "description": "Fewer than 10 container log lines reached Loki in the last 10 minutes. Alloy is probably down on the monitoring host, or Loki is rejecting writes. While this is firing, EVERY log-based alert is blind \u2014 treat it as an outage of the alerting system itself, not just of logging.",
+          "summary": "Container log shipping to Loki has stopped"
+        },
+        "expr": "sum(count_over_time({platform=\"docker\"}[10m])) < 10",
+        "for": "10m",
+        "labels": {
+          "alert_source": "loki",
+          "severity": "critical"
+        }
+      },
+      {
+        "alert": "JournalLogsStopped",
+        "annotations": {
+          "description": "Fewer than 15 journal lines reached Loki in 15 minutes. This is the systemd side of the pipeline \u2014 host-level problems (OOM kills, disk errors, unit failures) are logged here and would now be invisible.",
+          "summary": "Journal log shipping to Loki has stopped"
+        },
+        "expr": "sum(count_over_time({transport=\"journal\"}[15m])) < 15",
+        "for": "15m",
+        "labels": {
+          "alert_source": "loki",
+          "severity": "critical"
+        }
+      },
+      {
+        "alert": "ServiceLogErrorRateHigh",
+        "annotations": {
+          "description": "This service is producing more than 5x its own 24-hour average rate of problem-shaped log lines, and more than 10 lines per 5 minutes, sustained for 10 minutes. The filter catches lines carrying no \"error\" token at all.",
+          "summary": "{{ $labels.service_name }} on {{ $labels.instance }} is logging problem lines at {{ $value }}/5m \u2014 over 5x its own normal rate"
+        },
+        "expr": "(\n  sum by (service_name, instance) (\n    count_over_time(\n      {platform=\"docker\"}\n      |~ `(?i)(error|fail|fatal|panic|traceback|exception|refus|denied|timeout|timed out|unavailable|unreachable|unable|invalid|corrupt|oom|out of memory|killed|abort|crash|reject|expired|no space|read-only|degraded|segfault|not permitted|unauthorized|critical|stale|dropped|retrying|backoff|no such)`\n      != `refused to do a recursive query`\n      !~ `query failed \\(REFUSED\\) for (\\w|-)+/IN/`\n      !~ `client @0x\\w+ \\S+ \\(\\S+\\): query: `\n      !~ `(::(DEBUG|INFO)::| (TRC|DBG|INF|TRACE|DEBUG|INFO) |\\x5b(TRC|VRB|DBG|INF|Trace|Verbose|Debug|Info)\\x5d|level=(trace|debug|info)( |$)|\"level\":\"(trace|debug|info)\")`\n      [5m]\n    )\n  ) > 10\n) and (\n  sum by (service_name, instance) (\n    count_over_time(\n      {platform=\"docker\"}\n      |~ `(?i)(error|fail|fatal|panic|traceback|exception|refus|denied|timeout|timed out|unavailable|unreachable|unable|invalid|corrupt|oom|out of memory|killed|abort|crash|reject|expired|no space|read-only|degraded|segfault|not permitted|unauthorized|critical|stale|dropped|retrying|backoff|no such)`\n      != `refused to do a recursive query`\n      !~ `query failed \\(REFUSED\\) for (\\w|-)+/IN/`\n      !~ `client @0x\\w+ \\S+ \\(\\S+\\): query: `\n      !~ `(::(DEBUG|INFO)::| (TRC|DBG|INF|TRACE|DEBUG|INFO) |\\x5b(TRC|VRB|DBG|INF|Trace|Verbose|Debug|Info)\\x5d|level=(trace|debug|info)( |$)|\"level\":\"(trace|debug|info)\")`\n      [5m]\n    )\n  )\n  >\n  5 * (\n    sum by (service_name, instance) (\n      count_over_time(\n        {platform=\"docker\"}\n        |~ `(?i)(error|fail|fatal|panic|traceback|exception|refus|denied|timeout|timed out|unavailable|unreachable|unable|invalid|corrupt|oom|out of memory|killed|abort|crash|reject|expired|no space|read-only|degraded|segfault|not permitted|unauthorized|critical|stale|dropped|retrying|backoff|no such)`\n        != `refused to do a recursive query`\n        !~ `query failed \\(REFUSED\\) for (\\w|-)+/IN/`\n        !~ `client @0x\\w+ \\S+ \\(\\S+\\): query: `\n        !~ `(::(DEBUG|INFO)::| (TRC|DBG|INF|TRACE|DEBUG|INFO) |\\x5b(TRC|VRB|DBG|INF|Trace|Verbose|Debug|Info)\\x5d|level=(trace|debug|info)( |$)|\"level\":\"(trace|debug|info)\")`\n        [24h]\n      )\n    ) / 288\n  )\n)",
+        "for": "10m",
+        "labels": {
+          "alert_source": "loki",
+          "severity": "warning"
+        }
+      },
+      {
+        "alert": "ChattyServiceStoppedLogging",
+        "annotations": {
+          "description": "This service normally logs thousands of lines per hour and has produced almost nothing for 15 minutes, while the rest of the log pipeline is still delivering. The container is probably crashed, hung, or restarting in a loop. Check `docker ps` on its host and the service's own logs in Grafana Explore with {service_name=\"<name>\"}. NOTE this rule is an ALLOW-LIST of reliably chatty services \u2014 adding a service that is legitimately idle for long periods would make it fire on a healthy host.",
+          "summary": "{{ $labels.service_name }} has stopped logging ({{ $value }} lines in 15m)"
+        },
+        "expr": "sum by (service_name) (\n  count_over_time({platform=\"docker\", service_name=~\"service-a|service-b\"}[15m])\n) < 10",
+        "for": "15m",
+        "labels": {
+          "alert_source": "loki",
+          "severity": "warning"
+        }
+      }
+    ]
+  },
+  "monitoring-core": {
+    "name": "monitoring-core",
+    "rules": [
+      {
+        "alert": "PrometheusScrapingNothing",
+        "annotations": {
+          "description": "Fewer than 4 targets are up.",
+          "summary": "Prometheus is scraping almost nothing ({{ $value }} healthy targets)"
+        },
+        "expr": "count(up == 1) < 4",
+        "for": "10m",
+        "labels": {
+          "severity": "critical"
+        }
+      },
+      {
+        "alert": "AlloyAgentMissing",
+        "annotations": {
+          "description": "{{ $labels.hostname }} was sending metrics an hour ago and is not now. The agent is probably running and failing silently \u2014 check `journalctl -u alloy` on that guest and that it can reach the monitoring host.",
+          "summary": "Alloy stopped shipping: {{ $labels.hostname }}"
+        },
+        "expr": "up{job=~\"integrations/.*\"} offset 30m\nunless on (hostname) up{job=~\"integrations/.*\"}\n",
+        "for": "30m",
+        "labels": {
+          "severity": "warning"
+        }
+      },
+      {
+        "alert": "Watchdog",
+        "annotations": {
+          "description": "Always firing. Its ABSENCE is the alert: if this stops reaching the external heartbeat, the monitoring stack or its egress has failed. Do not silence it.",
+          "summary": "Watchdog \u2014 monitoring is alive"
+        },
+        "expr": "vector(1)",
+        "labels": {
+          "severity": "none"
+        }
+      },
+      {
+        "alert": "TargetDown",
+        "annotations": {
+          "description": "Prometheus can't scrape {{ or $labels.node $labels.component $labels.instance }} ({{ $labels.job }}) for 3m (target {{ $labels.instance }}).",
+          "summary": "Target down: {{ $labels.job }} on {{ or $labels.node $labels.component $labels.instance }}"
+        },
+        "expr": "up == 0",
+        "for": "3m",
+        "labels": {
+          "severity": "critical"
+        }
+      }
+    ]
+  },
+  "uptime-kuma": {
+    "name": "uptime-kuma",
+    "rules": [
+      {
+        "alert": "UptimeKumaMonitorDown",
+        "annotations": {
+          "description": "The monitored site Uptime Kuma reports this check DOWN after its own retries. The probe runs from inside the site, so this is how the service looks from the probe location.",
+          "summary": "{{ $labels.monitor_name }} is DOWN \u2014 Uptime Kuma's {{ $labels.monitor_type }} check is failing"
+        },
+        "expr": "monitor_status{job=\"uptime-kuma\"} == 0",
+        "for": "1m",
+        "labels": {
+          "instance": "{{ if or (eq $labels.monitor_type \"http\") (eq $labels.monitor_type \"keyword\") }}{{ $labels.monitor_url }}{{ else }}{{ $labels.monitor_hostname }}{{ end }}",
+          "service_name": "{{ $labels.monitor_name }}",
+          "severity": "{{ if eq $labels.monitor_type \"push\" }}warning{{ else }}critical{{ end }}"
+        }
+      }
+    ]
+  }
+}

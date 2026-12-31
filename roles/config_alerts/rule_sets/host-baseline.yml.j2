@@ -1,0 +1,62 @@
+#jinja2: trim_blocks: False
+---
+name: {{ rule_options.group_name | to_json }}
+rules:
+- alert: HostDown
+  expr: up{role="{{ rule_options.host_role }}"} == 0
+  for: 3m
+  labels:
+    severity: critical
+{% set alert_description %}No metrics from {% raw %}{{ or $labels.node $labels.component $labels.instance }}{% endraw %} for 3m (target {% raw %}{{ $labels.instance }}{% endraw %}).{% if rule_options.hints.get('HostDown', '') %} {{ rule_options.hints['HostDown'] }}{% endif %}{% endset %}
+  annotations:
+    summary: >-
+      Host down: {% raw %}{{ or $labels.node $labels.component $labels.instance }}{% endraw %}
+    description: {{ alert_description | to_json }}
+
+- alert: DiskSpaceLow
+  expr: |-
+    max by (hostname, node, component, instance) (
+      (
+        (100 * (1 - (
+          node_filesystem_avail_bytes{job=~"{{ rule_options.filesystem_job_pattern }}",fstype!~"{{ rule_options.excluded_filesystem_types }}",{{ rule_options.disk_mountpoint_matcher }}} /
+          node_filesystem_size_bytes{job=~"{{ rule_options.filesystem_job_pattern }}",fstype!~"{{ rule_options.excluded_filesystem_types }}",{{ rule_options.disk_mountpoint_matcher }}})) > {{ rule_options.disk_percent }})
+        and on (instance, mountpoint)
+        (node_filesystem_avail_bytes{job=~"{{ rule_options.filesystem_job_pattern }}",fstype!~"{{ rule_options.excluded_filesystem_types }}",{{ rule_options.disk_mountpoint_matcher }}} < {{ rule_options.disk_free_bytes }})
+      )
+      or
+      (100 * (1 - (
+        node_filesystem_avail_bytes{job=~"{{ rule_options.filesystem_job_pattern }}",fstype!~"{{ rule_options.excluded_filesystem_types }}",{{ rule_options.disk_mountpoint_matcher }}} /
+        node_filesystem_size_bytes{job=~"{{ rule_options.filesystem_job_pattern }}",fstype!~"{{ rule_options.excluded_filesystem_types }}",{{ rule_options.disk_mountpoint_matcher }}})) > {{ rule_options.disk_critical_percent }})
+    )
+  for: 10m
+  labels:
+    severity: warning
+{% set alert_description %}The fullest real filesystem is {% raw %}{{ printf "%.0f" $value }}{% endraw %}% full on {% raw %}{{ or $labels.node $labels.component $labels.instance }}{% endraw %}, with less than {{ (rule_options.disk_free_bytes | float / 1000000000) | int }} GB free (or above {{ rule_options.disk_critical_percent }}%).{% if rule_options.hints.get('DiskSpaceLow', '') %} {{ rule_options.hints['DiskSpaceLow'] }}{% endif %}{% endset %}
+  annotations:
+    summary: >-
+      Disk {% raw %}{{ printf "%.0f" $value }}{% endraw %}% full on {% raw %}{{ or $labels.node $labels.component $labels.instance }}{% endraw %}
+    description: {{ alert_description | to_json }}
+
+- alert: MemoryHigh
+  expr: 100 * (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) > {{ rule_options.memory_percent
+    }}
+  for: 10m
+  labels:
+    severity: warning
+{% set alert_description %}Memory usage is {% raw %}{{ printf "%.0f" $value }}{% endraw %}% on {% raw %}{{ or $labels.node $labels.component $labels.instance }}{% endraw %}.{% if rule_options.hints.get('MemoryHigh', '') %} {{ rule_options.hints['MemoryHigh'] }}{% endif %}{% endset %}
+  annotations:
+    summary: >-
+      Memory >{{ rule_options.memory_percent }}% on {% raw %}{{ or $labels.node $labels.component $labels.instance }}{% endraw %}
+    description: {{ alert_description | to_json }}
+
+- alert: FilesystemReadOnly
+  expr: node_filesystem_readonly{fstype!~"{{ rule_options.readonly_excluded_filesystem_types }}", mountpoint!~"{{
+    rule_options.readonly_excluded_mountpoints }}"} == 1
+  for: 1m
+  labels:
+    severity: critical
+{% set alert_description %}The filesystem flipped to read-only, which ext4 does when the underlying device errors. Check `journalctl -k` for I/O errors on the backing device. Applications will fail with EIO shortly.{% if rule_options.hints.get('FilesystemReadOnly', '') %} {{ rule_options.hints['FilesystemReadOnly'] }}{% endif %}{% endset %}
+  annotations:
+    summary: >-
+      {% raw %}{{ $labels.mountpoint }}{% endraw %} on {% raw %}{{ or $labels.node $labels.instance }}{% endraw %} is READ-ONLY
+    description: {{ alert_description | to_json }}

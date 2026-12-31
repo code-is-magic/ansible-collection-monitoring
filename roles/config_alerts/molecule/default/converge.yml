@@ -16,11 +16,65 @@
     _tmp: /tmp/molecule-config-alerts
 
   tasks:
+    - name: Install named and caller-provided groups together
+      ansible.builtin.include_role:
+        name: config_alerts
+      vars:
+        config_alerts_owner: named-sets
+        config_alerts_dir: "{{ _tmp }}/rules"
+        config_alerts_validate: false
+        config_alerts_reload: false
+        config_alerts_rule_sets: [monitoring-core, homepage]
+        config_alerts_rule_set_options:
+          monitoring-core:
+            minimum_healthy_targets: 8
+        config_alerts_groups:
+          - name: custom
+            rules: [{alert: Custom, expr: 'vector(1)'}]
+
+    - name: Read the named rule file
+      ansible.builtin.slurp:
+        src: "{{ _tmp }}/rules/named-sets.yml"
+      register: _named_rules_file
+
+    - name: Check named and caller-provided groups
+      ansible.builtin.assert:
+        that:
+          - (_named_rules_file.content | b64decode | from_yaml).groups | length == 3
+          - "'count(up == 1) < 8' in (_named_rules_file.content | b64decode)"
+
     - name: Make a render dir
       ansible.builtin.file:
         path: "{{ _tmp }}"
         state: directory
         mode: "0755"
+
+    - name: Install all Prometheus named sets
+      ansible.builtin.include_role:
+        name: config_alerts
+      vars:
+        config_alerts_owner: named-fixture
+        config_alerts_dir: "{{ _tmp }}/rules"
+        config_alerts_validate: false
+        config_alerts_reload: false
+        config_alerts_rule_sets: [monitoring-core, host-baseline, homepage, uptime-kuma, alertmanager-delivery]
+        config_alerts_rule_set_options:
+          alertmanager-delivery:
+            instance: example.com
+
+    - name: Read the complete named rule file
+      ansible.builtin.slurp:
+        src: "{{ _tmp }}/rules/named-fixture.yml"
+      register: _all_named_rules
+
+    - name: The installed file holds exactly the expected rules, Go templates included
+      ansible.builtin.assert:
+        that: >-
+          (_all_named_rules.content | b64decode | from_yaml).groups
+          == (['monitoring-core', 'host-baseline', 'homepage', 'uptime-kuma', 'alertmanager-delivery']
+              | map('extract', lookup('ansible.builtin.file', playbook_dir ~ '/../../../../tests/fixtures/alert_rule_sets/expected.json') | from_json)
+              | list)
+        quiet: true
 
     - name: Load the role's generated defaults
       ansible.builtin.include_vars:
