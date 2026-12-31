@@ -39,16 +39,12 @@
       vars:
         grafana_dashboards_folder: Observability
 
-    - name: Clear the caller dashboard directory
+    - name: Create the caller dashboard directories
       ansible.builtin.file:
-        path: "{{ render_dir }}/caller"
-        state: absent
-
-    - name: Create a caller dashboard directory
-      ansible.builtin.file:
-        path: "{{ render_dir }}/caller"
+        path: "{{ render_dir }}/{{ item }}"
         state: directory
         mode: "0755"
+      loop: [caller, caller-duplicate, caller-symlink]
 
     - name: Check distinct dashboard names
       ansible.builtin.include_tasks: ../../tasks/_check_dashboards.yml
@@ -59,15 +55,37 @@
     - name: Create a duplicate caller filename
       ansible.builtin.copy:
         content: '{}'
-        dest: "{{ render_dir }}/caller/logs.json"
+        dest: "{{ render_dir }}/caller-duplicate/logs.json"
         mode: "0644"
+
+    - name: Create a duplicate caller filename that is a symlink
+      ansible.builtin.file:
+        src: ../caller-duplicate/logs.json
+        dest: "{{ render_dir }}/caller-symlink/logs.json"
+        state: link
 
     - name: Check duplicate filenames fail
       block:
         - name: Run duplicate check
           ansible.builtin.include_tasks: ../../tasks/_check_dashboards.yml
           vars:
-            grafana_dashboards_src: "{{ render_dir }}/caller"
+            grafana_dashboards_src: "{{ render_dir }}/caller-duplicate"
+            grafana_dashboards: [logs]
+        - name: Fail when a duplicate was accepted
+          ansible.builtin.fail:
+            msg: Duplicate dashboard was accepted.
+      rescue:
+        - name: Verify the duplicate was rejected for the right reason
+          ansible.builtin.assert:
+            that:
+              - "'duplicate' in ansible_failed_result.msg"
+
+    - name: Check a symlinked duplicate fails
+      block:
+        - name: Run duplicate check
+          ansible.builtin.include_tasks: ../../tasks/_check_dashboards.yml
+          vars:
+            grafana_dashboards_src: "{{ render_dir }}/caller-symlink"
             grafana_dashboards: [logs]
         - name: Fail when a duplicate was accepted
           ansible.builtin.fail:

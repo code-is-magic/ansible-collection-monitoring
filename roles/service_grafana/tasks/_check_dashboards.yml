@@ -4,7 +4,7 @@
     paths: "{{ grafana_dashboards_src }}"
     patterns: "{{ grafana_dashboards | map('regex_replace', '$', '.json') | list }}"
     recurse: true
-    file_type: file
+    file_type: any # A symlinked file is copied too, so it collides like a regular one.
   delegate_to: localhost
   become: false
   register: _grafana_dashboard_collisions

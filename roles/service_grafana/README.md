@@ -46,7 +46,7 @@ See [`meta/argument_specs.yml`](meta/argument_specs.yml). Key ones:
 - `grafana_admin_password`, `grafana_db_password` — from your secret store (placeholders rejected).
 - `grafana_db_host/port/name/user` — Postgres backend (defaults: `postgres:5432`, db/user `grafana`).
 - `grafana_network` (default `monitoring`), `grafana_host_port` (default `3000`).
-- `grafana_dashboards` (default `[]`): bundled dashboard names. Available: `logs`, `svc-radarr`, `svc-sonarr`, `svc-prowlarr`, `svc-sabnzbd`, `truenas-storage`. Selected files are provisioned alongside the caller directory. A matching filename anywhere in the caller directory is an error.
+- `grafana_dashboards` (default `[]`): bundled dashboard names. Available: `logs`, `svc-radarr`, `svc-sonarr`, `svc-prowlarr`, `svc-sabnzbd`, `truenas-storage`. Selected files are provisioned alongside the caller directory. A matching filename anywhere in the caller directory is an error. Dashboard `uid`s must also be unique; the role does not check them. Removing a name stops managing the file but does not delete it from the host.
 - `grafana_dashboards_src` (default empty: none), `grafana_dashboards_folder` (default `Dashboards`).
 
 ## Usage
