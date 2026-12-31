@@ -29,16 +29,15 @@ class RepeatRuns(unittest.TestCase):
         self.assertEqual(includes[0]['deployment_config_file_group'], '{{ homepage_pgid }}')
         self.assertEqual(includes[0]['deployment_config_file_mode'], '0640')
 
-    def test_scrape_job_scratch_file_is_never_a_change(self):
-        scratch = '/tmp/config-metrics-{{ config_metrics_owner }}-job.yml'
-        touching = []
-        for task in tasks_of('roles/config_metrics/tasks/scrape_job.yml'):
-            args = task.get('ansible.builtin.copy') or task.get('ansible.builtin.file') or {}
-            if scratch in (args.get('dest'), args.get('path')):
-                touching.append(task)
-        self.assertEqual(len(touching), 2)  # staged, then removed
-        for task in touching:
-            self.assertIs(task.get('changed_when'), False, task['name'])
+    def test_scrape_job_is_checked_without_reporting_a_change(self):
+        # The candidate goes to the container on stdin: a host copy would hold its credential.
+        tasks = tasks_of('roles/config_metrics/tasks/scrape_job.yml')
+        written = [task['ansible.builtin.copy']['dest'] for task in tasks if 'ansible.builtin.copy' in task]
+        self.assertEqual(written, ['{{ _cmj_path }}'])
+        checks = [task for task in tasks if 'ansible.builtin.command' in task]
+        self.assertEqual(len(checks), 1)
+        self.assertIs(checks[0].get('changed_when'), False)
+        self.assertIs(checks[0].get('no_log'), True)
 
 
 if __name__ == '__main__':

@@ -11,6 +11,10 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `config_metrics`: an invalid scrape job is refused before anything is installed. The promtool check read nothing and always passed. It now also runs in a preview (`--check`), fails if the job does not reach the container, and no longer prints promtool's message, which can quote a credential.
+
 ## [1.6.3] — 2026-12-31
 
 ### Fixed
