@@ -47,7 +47,7 @@ Galaxy v3 group as the only server. Use read-only access and keep credentials
 out of the project. Run this command once the release is available there.
 
 ```sh
-ansible-galaxy collection install richard_lynch.monitoring:1.6.0
+ansible-galaxy collection install richard_lynch.monitoring:1.6.1
 ```
 
 To pin the collection in `requirements.yml`, use
@@ -55,7 +55,7 @@ To pin the collection in `requirements.yml`, use
 ```yaml
 collections:
   - name: richard_lynch.monitoring
-    version: "1.6.0"
+    version: "1.6.1"
 ```
 
 To use public Ansible Galaxy instead, choose it explicitly as the only server.
@@ -65,7 +65,7 @@ Stop on a checksum mismatch.
 
 ### Recover from GitHub Releases
 
-From the GitHub release tagged `v1.6.0`, download `richard_lynch-monitoring-1.6.0.tar.gz`
+From the GitHub release tagged `v1.6.1`, download `richard_lynch-monitoring-1.6.1.tar.gz`
 and `SHA256SUMS` into an empty directory. Use the collection asset, never a source
 archive. Compare the SHA-256 with your independently reviewed release pin.
 The checksum file alone only checks the download.
@@ -79,7 +79,7 @@ With an empty collection path, run
 ```sh
 sha256sum --check --strict SHA256SUMS &&
 ansible-galaxy collection install --offline -p ./collections \
-  ./richard_lynch-monitoring-1.6.0.tar.gz \
+  ./richard_lynch-monitoring-1.6.1.tar.gz \
   ./community-docker-5.0.3.tar.gz \
   ./community-general-13.5.2.tar.gz \
   ./community-library_inventory_filtering_v1-1.1.5.tar.gz \

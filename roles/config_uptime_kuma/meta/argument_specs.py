@@ -27,6 +27,7 @@ argument_specs = ArgumentSpecs(argument_specs={
             'config_uptime_kuma_notifications': OptionSpec(
                 description=[
                     'Notification definitions.',
+                    'The optional key message (email, apprise or alertmanager) puts that message in the config.',
                     'May hold credentials, but is not no_log: Ansible would then censor every item name in the report.',
                     'Every task that handles it hides its own output.',
                 ],
