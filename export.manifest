@@ -219,6 +219,12 @@ roles/service_apprise/molecule/default/converge.yml
 roles/service_apprise/molecule/default/molecule.yml
 roles/service_apprise/molecule/default/verify.yml
 roles/service_apprise/tasks/main.yml
+roles/service_grafana/dashboards/logs.json
+roles/service_grafana/dashboards/svc-prowlarr.json
+roles/service_grafana/dashboards/svc-radarr.json
+roles/service_grafana/dashboards/svc-sabnzbd.json
+roles/service_grafana/dashboards/svc-sonarr.json
+roles/service_grafana/dashboards/truenas-storage.json
 roles/service_grafana/README.md
 roles/service_grafana/defaults/SKIP
 roles/service_grafana/defaults/main.yml
@@ -232,6 +238,8 @@ roles/service_grafana/meta/main.yml
 roles/service_grafana/molecule/default/converge.yml
 roles/service_grafana/molecule/default/molecule.yml
 roles/service_grafana/molecule/default/verify.yml
+roles/service_grafana/tasks/_check_dashboards.yml
+roles/service_grafana/tasks/_copy_dashboards.yml
 roles/service_grafana/tasks/main.yml
 roles/service_homepage/README.md
 roles/service_homepage/defaults/SKIP

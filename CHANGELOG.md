@@ -11,6 +11,10 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `service_grafana`: opt-in bundled dashboards can be provisioned alongside caller dashboards.
+
 ## [1.5.1] — 2026-12-30
 
 ### Changed

@@ -38,3 +38,65 @@
         mode: "0644"
       vars:
         grafana_dashboards_folder: Observability
+
+    - name: Clear the caller dashboard directory
+      ansible.builtin.file:
+        path: "{{ render_dir }}/caller"
+        state: absent
+
+    - name: Create a caller dashboard directory
+      ansible.builtin.file:
+        path: "{{ render_dir }}/caller"
+        state: directory
+        mode: "0755"
+
+    - name: Check distinct dashboard names
+      ansible.builtin.include_tasks: ../../tasks/_check_dashboards.yml
+      vars:
+        grafana_dashboards_src: "{{ render_dir }}/caller"
+        grafana_dashboards: [logs]
+
+    - name: Create a duplicate caller filename
+      ansible.builtin.copy:
+        content: '{}'
+        dest: "{{ render_dir }}/caller/logs.json"
+        mode: "0644"
+
+    - name: Check duplicate filenames fail
+      block:
+        - name: Run duplicate check
+          ansible.builtin.include_tasks: ../../tasks/_check_dashboards.yml
+          vars:
+            grafana_dashboards_src: "{{ render_dir }}/caller"
+            grafana_dashboards: [logs]
+        - name: Fail when a duplicate was accepted
+          ansible.builtin.fail:
+            msg: Duplicate dashboard was accepted.
+      rescue:
+        - name: Verify the duplicate was rejected for the right reason
+          ansible.builtin.assert:
+            that:
+              - "'duplicate' in ansible_failed_result.msg"
+
+    - name: Create the provisioner directory
+      ansible.builtin.file:
+        path: "{{ render_dir }}/provisioning/dashboards/dashboards"
+        state: directory
+        mode: "0755"
+
+    - name: Provision the selected dashboard
+      ansible.builtin.include_tasks: ../../tasks/_copy_dashboards.yml
+      vars:
+        _grafana_bundled_dir: "{{ playbook_dir }}/../../dashboards"
+        grafana_config_dir: "{{ render_dir }}"
+        grafana_dashboards: [logs]
+
+    - name: Read the provisioned dashboard
+      ansible.builtin.slurp:
+        src: "{{ render_dir }}/provisioning/dashboards/dashboards/logs.json"
+      register: _provisioned_dashboard
+
+    - name: Verify dashboard bytes
+      ansible.builtin.assert:
+        that:
+          - "_provisioned_dashboard.content | b64decode == lookup('file', playbook_dir ~ '/../../dashboards/logs.json', rstrip=false)"
