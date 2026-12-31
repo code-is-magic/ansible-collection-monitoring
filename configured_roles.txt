@@ -1,5 +1,6 @@
 apprise_notify_config
 config_alerts
+config_grafana_service_account
 config_log_alerts
 config_log_backfill
 config_logs

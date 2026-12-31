@@ -1,0 +1,18 @@
+---
+- name: Expect account role failure
+  block:
+    - name: Run account role for negative case
+      ansible.builtin.include_tasks: _run_role.yml
+    - name: Record unexpected success
+      ansible.builtin.set_fact:
+        fixture_failed: false
+  rescue:
+    - name: Record expected failure
+      ansible.builtin.set_fact:
+        fixture_failed: true
+        fixture_failed_task: "{{ ansible_failed_task.name }}"
+- name: Assert the negative case failed
+  ansible.builtin.assert:
+    that:
+      - fixture_failed
+      - expected_task in fixture_failed_task

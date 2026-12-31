@@ -11,6 +11,15 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `config_grafana_service_account` manages and verifies a Grafana service account token, authenticating a stored replacement before revoking other tokens. Token names receive a UTC timestamp suffix.
+- `service_alert_manager` offers an explicit synthetic delivery and inhibition proof. Its notification counters are integration-wide and can include unrelated traffic.
+
+### Changed
+
+- Require `richard_lynch.common` 1.2.0 or newer (below 2.0.0) for secret handling via standard input.
+
 ## [1.5.1] — 2026-12-30
 
 ### Changed

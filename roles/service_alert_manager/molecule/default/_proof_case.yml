@@ -1,0 +1,36 @@
+---
+- name: Set fixture behavior for {{ proof_case.mode }}
+  ansible.builtin.uri:
+    url: "{{ proof_fixture_url }}/control"
+    method: POST
+    body_format: json
+    body: {mode: "{{ proof_case.mode }}"}
+- name: Run proof and capture its outcome
+  block:
+    - name: Include delivery proof
+      ansible.builtin.include_role:
+        name: richard_lynch.monitoring.service_alert_manager
+        tasks_from: prove_delivery
+      vars:
+        alertmanager_proof_url: "{{ proof_fixture_url }}"
+        alertmanager_proof_wait_seconds: 1
+    - name: Record proof success
+      ansible.builtin.set_fact: {proof_failure: '', proof_failed: false}
+  rescue:
+    - name: Record proof failure
+      ansible.builtin.set_fact:
+        proof_failed: true
+        proof_failure: "{{ ansible_failed_task.name }}"
+- name: Verify expected outcome for {{ proof_case.mode }}
+  ansible.builtin.assert:
+    that:
+      - proof_failed == (proof_case.failure | length > 0)
+      - proof_case.failure in proof_failure
+- name: Read cleanup state
+  ansible.builtin.uri: {url: "{{ proof_fixture_url }}/state", return_content: true}
+  register: proof_fixture_state
+- name: Every synthetic alert was resolved for {{ proof_case.mode }}
+  ansible.builtin.assert:
+    that:
+      - proof_fixture_state.json.count == 3
+      - proof_fixture_state.json.resolved

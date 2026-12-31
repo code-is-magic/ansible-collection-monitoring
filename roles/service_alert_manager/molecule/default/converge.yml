@@ -180,3 +180,66 @@
         src: "{{ playbook_dir }}/../../files/config/alertmanager.yml.j2"
         dest: "{{ render_dir }}/alertmanager.default.yml"
         mode: "0644"
+
+- name: Exercise the proof in check mode without a server
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Run the proof playbook with --check
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - -m
+          - ansible
+          - playbook
+          - --check
+          - --inventory=localhost,
+          - --connection=local
+          - "{{ playbook_dir }}/check_proof.yml"
+      register: _proof_check
+      changed_when: false
+
+    - name: Check mode announced the proof and ran none of it
+      ansible.builtin.assert:
+        that:
+          - "'Would fire synthetic alerts' in _proof_check.stdout"
+          - "'TASK [richard_lynch.monitoring.service_alert_manager : Fire synthetic alerts]' not in _proof_check.stdout
+            or 'skipping' in _proof_check.stdout.split('Fire synthetic alerts]')[1].split('TASK [')[0]"
+
+- name: Exercise delivery proof with a local Alertmanager fixture
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../../defaults/main.yml
+  vars:
+    proof_fixture_url: "http://127.0.0.1:{{ lookup('ansible.builtin.file', proof_dir.path ~ '/port') }}"
+  tasks:
+    - name: Create fixture directory
+      ansible.builtin.tempfile: {state: directory, prefix: alertmanager-fixture-}
+      register: proof_dir
+    - name: Run proof cases
+      block:
+        - name: Start fake Alertmanager
+          ansible.builtin.command:
+            argv: ["{{ ansible_playbook_python }}", "{{ playbook_dir }}/fake_alertmanager.py", "{{ proof_dir.path }}/port"]
+          async: 120
+          poll: 0
+          changed_when: false
+        - name: Wait for fixture port
+          ansible.builtin.wait_for: {path: "{{ proof_dir.path }}/port", timeout: 10}
+        - name: Exercise successful and failed proofs
+          ansible.builtin.include_tasks: _proof_case.yml
+          loop:
+            - {mode: good, failure: ''}
+            - {mode: inhibition, failure: Verify inhibition in both directions}
+            - {mode: counter, failure: Verify notification counters}
+          loop_control: {loop_var: proof_case, label: "{{ proof_case.mode }}"}
+      always:
+        - name: Check whether fixture started
+          ansible.builtin.stat: {path: "{{ proof_dir.path }}/port"}
+          register: proof_port
+        - name: Stop fake Alertmanager
+          ansible.builtin.uri: {url: "{{ proof_fixture_url }}/shutdown", method: POST, body_format: json, body: {}}
+          when: proof_port.stat.exists
+        - name: Remove fixture state
+          ansible.builtin.file: {path: "{{ proof_dir.path }}", state: absent}

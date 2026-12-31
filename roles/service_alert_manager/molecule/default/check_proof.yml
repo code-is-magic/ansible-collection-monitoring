@@ -1,0 +1,10 @@
+---
+# Run by converge.yml with --check: only a real check run sets ansible_check_mode.
+- name: Run the delivery proof in check mode without a server
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Include the explicit proof entrypoint
+      ansible.builtin.include_role:
+        name: richard_lynch.monitoring.service_alert_manager
+        tasks_from: prove_delivery
