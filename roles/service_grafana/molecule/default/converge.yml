@@ -44,7 +44,7 @@
         path: "{{ render_dir }}/{{ item }}"
         state: directory
         mode: "0755"
-      loop: [caller, caller-duplicate, caller-symlink]
+      loop: [caller, caller-duplicate, caller-symlink, caller-linked-dir]
 
     - name: Check distinct dashboard names
       ansible.builtin.include_tasks: ../../tasks/_check_dashboards.yml
@@ -62,6 +62,12 @@
       ansible.builtin.file:
         src: ../caller-duplicate/logs.json
         dest: "{{ render_dir }}/caller-symlink/logs.json"
+        state: link
+
+    - name: Create a linked directory that holds a duplicate
+      ansible.builtin.file:
+        src: ../caller-duplicate
+        dest: "{{ render_dir }}/caller-linked-dir/linked"
         state: link
 
     - name: Check duplicate filenames fail
@@ -86,6 +92,22 @@
           ansible.builtin.include_tasks: ../../tasks/_check_dashboards.yml
           vars:
             grafana_dashboards_src: "{{ render_dir }}/caller-symlink"
+            grafana_dashboards: [logs]
+        - name: Fail when a duplicate was accepted
+          ansible.builtin.fail:
+            msg: Duplicate dashboard was accepted.
+      rescue:
+        - name: Verify the duplicate was rejected for the right reason
+          ansible.builtin.assert:
+            that:
+              - "'duplicate' in ansible_failed_result.msg"
+
+    - name: Check a duplicate in a linked directory fails
+      block:
+        - name: Run duplicate check
+          ansible.builtin.include_tasks: ../../tasks/_check_dashboards.yml
+          vars:
+            grafana_dashboards_src: "{{ render_dir }}/caller-linked-dir"
             grafana_dashboards: [logs]
         - name: Fail when a duplicate was accepted
           ansible.builtin.fail:
