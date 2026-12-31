@@ -161,3 +161,68 @@ argument_specs:
         type: str
         required: false
         no_log: true
+  prove_delivery:
+    short_description: Prove delivery and inhibition with synthetic alerts
+    version_added: '1.0'
+    author: Collection maintainers
+    options:
+      alertmanager_proof_url:
+        description:
+          - Alertmanager API and metrics base URL.
+        type: str
+        required: false
+      alertmanager_proof_alertname:
+        description:
+          - Alert name matched by the inhibition rules.
+        type: str
+        required: false
+      alertmanager_proof_service_label:
+        description:
+          - Label containing the service name.
+        type: str
+        required: false
+      alertmanager_proof_site_label:
+        description:
+          - Label used for inhibition equality.
+        type: str
+        required: false
+      alertmanager_proof_parent:
+        description:
+          - Service name matching the inhibition source.
+        type: str
+        required: false
+      alertmanager_proof_child:
+        description:
+          - Service name matching the inhibition target.
+        type: str
+        required: false
+      alertmanager_proof_other_child:
+        description:
+          - Target service on a different site.
+        type: str
+        required: false
+      alertmanager_proof_site:
+        description:
+          - Synthetic site value.
+        type: str
+        required: false
+      alertmanager_proof_other_site:
+        description:
+          - Different synthetic site value.
+        type: str
+        required: false
+      alertmanager_proof_severity:
+        description:
+          - Severity of synthetic alerts.
+        type: str
+        required: false
+      alertmanager_proof_wait_seconds:
+        description:
+          - Seconds to wait for notification delivery.
+        type: int
+        required: false
+      alertmanager_proof_integration:
+        description:
+          - Alertmanager notification integration label.
+        type: str
+        required: false

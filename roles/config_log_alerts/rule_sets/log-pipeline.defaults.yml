@@ -1,0 +1,13 @@
+---
+group_name: log-pipeline
+hints: {}
+alert_name_prefix: ''
+interval: 1m
+container_selector: '{platform="docker"}'
+journal_selector: '{transport="journal"}'
+container_log_minimum: 10
+journal_log_minimum: 15
+error_log_minimum: 10
+error_baseline_multiplier: 5
+chatty_services: service-a|service-b
+chatty_log_minimum: 10

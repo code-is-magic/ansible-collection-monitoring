@@ -1,0 +1,168 @@
+---
+- name: Record whether this role has already resolved options
+  ansible.builtin.set_fact:
+    _config_uptime_kuma_repeat: "{{ _config_uptime_kuma__argspec_resolved | default(false) }}"
+
+- name: Resolve role options
+  ansible.builtin.include_tasks: _resolve_defaults.yml
+
+- name: Resolve dependent templates
+  ansible.builtin.include_tasks: setup_vars.yml
+
+- name: Validate metrics key inputs
+  ansible.builtin.assert:
+    that:
+      - config_uptime_kuma_url is defined and config_uptime_kuma_url | length > 0
+      - config_uptime_kuma_username is defined and config_uptime_kuma_username | length > 0
+      - config_uptime_kuma_password is defined and config_uptime_kuma_password | length > 0
+      - config_uptime_kuma_metrics_key_title is defined and config_uptime_kuma_metrics_key_title | length > 0
+      - config_uptime_kuma_metrics_key_vault is defined and config_uptime_kuma_metrics_key_vault | length > 0
+      - secrets_manager_allowed_vaults is defined
+      - config_uptime_kuma_metrics_key_vault in (secrets_manager_allowed_vaults | default([]))
+  no_log: true
+
+- name: Prepare the client interpreter
+  ansible.builtin.include_tasks: _client.yml
+
+- name: Read stored key
+  ansible.builtin.set_fact:
+    _config_uptime_kuma_stored: "{{ lookup('richard_lynch.common.onepassword_cached', config_uptime_kuma_metrics_key_title, field='password', vault=config_uptime_kuma_metrics_key_vault, missing='empty', refresh=true) }}"
+  no_log: true
+
+- name: Read live key status
+  ansible.builtin.command:
+    argv:
+      - "{{ _config_uptime_kuma_interpreter }}"
+      - -c
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/api_key.py') }}"
+    stdin: >-
+      {{ {'url': config_uptime_kuma_url, 'username': config_uptime_kuma_username,
+          'password': config_uptime_kuma_password, 'name': config_uptime_kuma_metrics_key_name,
+          'action': 'status', 'stored': _config_uptime_kuma_stored | length > 0} | to_json }}
+  check_mode: false
+  changed_when: false
+  register: _config_uptime_kuma_key_status
+  no_log: true
+  # Report the helper's fixed, secret-free diagnostic in a separate task.
+  failed_when: false
+
+- name: Report key status failure
+  ansible.builtin.fail:
+    msg: "{{ _config_uptime_kuma_key_status.stderr if (_config_uptime_kuma_key_status.stderr | default('')).startswith('api_key.py:') else 'Could not read Kuma key status.' }}"
+  when: _config_uptime_kuma_key_status.rc != 0
+
+- name: Refuse to mint over an unrecoverable key
+  ansible.builtin.assert:
+    that: _config_uptime_kuma_stored | length > 0 or ((_config_uptime_kuma_key_status.stdout | from_json).matching | selectattr('active') | list | length == 0)
+    fail_msg: An active key exists without a stored copy; remove it deliberately before retrying.
+    quiet: true
+
+- name: Report key creation in check mode
+  ansible.builtin.debug:
+    msg: A metrics key would be created and stored.
+  changed_when: true
+  when: ansible_check_mode and _config_uptime_kuma_stored | length == 0
+
+- name: Mint and store the metrics key
+  when: not ansible_check_mode and _config_uptime_kuma_stored | length == 0
+  block:
+    - name: Mint the metrics key
+      ansible.builtin.command:
+        argv:
+          - "{{ _config_uptime_kuma_interpreter }}"
+          - -c
+          - "{{ lookup('ansible.builtin.file', role_path ~ '/files/api_key.py') }}"
+        stdin: >-
+          {{ {'url': config_uptime_kuma_url, 'username': config_uptime_kuma_username,
+              'password': config_uptime_kuma_password, 'name': config_uptime_kuma_metrics_key_name,
+              'action': 'mint'} | to_json }}
+      register: _config_uptime_kuma_minted
+      changed_when: true
+      no_log: true
+
+    - name: Store the metrics key
+      ansible.builtin.include_role:
+        name: richard_lynch.common.secrets_manager
+      vars:
+        secrets_manager_action: ensure
+        secrets_manager_title: "{{ config_uptime_kuma_metrics_key_title }}"
+        secrets_manager_vault: "{{ config_uptime_kuma_metrics_key_vault }}"
+        secrets_manager_value: "{{ (_config_uptime_kuma_minted.stdout | from_json).key }}"
+        secrets_manager_purpose: Uptime Kuma metrics API key
+      no_log: true
+
+    # `ensure` leaves an existing item alone, even one with an empty password.
+    - name: Confirm the store holds the minted key
+      ansible.builtin.assert:
+        that: >-
+          lookup('richard_lynch.common.onepassword_cached', config_uptime_kuma_metrics_key_title, field='password',
+          vault=config_uptime_kuma_metrics_key_vault, refresh=true)
+          == (_config_uptime_kuma_minted.stdout | from_json).key
+        quiet: true
+      no_log: true
+  rescue:
+    # Consumers read the key from the store. Delete it only when the store is known not to hold it:
+    # a failed read says nothing.
+    - name: Assume the key was published until the store says otherwise
+      ansible.builtin.set_fact:
+        _config_uptime_kuma_published: true
+
+    - name: Find out whether the store holds the minted key
+      when: _config_uptime_kuma_minted.rc | default(1) == 0
+      block:
+        - name: List secret items after the failure
+          ansible.builtin.include_role:
+            name: richard_lynch.common.secrets_manager
+            apply:
+              no_log: true  # The included role handles secret values or item names.
+          vars:
+            secrets_manager_action: list
+            secrets_manager_list_tag: ""
+            secrets_manager_vault: "{{ config_uptime_kuma_metrics_key_vault }}"
+          no_log: true
+
+        - name: Compare the stored value with the minted key
+          ansible.builtin.set_fact:
+            _config_uptime_kuma_published: >-
+              {{ config_uptime_kuma_metrics_key_title in secrets_manager_list_out
+                 and lookup('richard_lynch.common.onepassword_cached', config_uptime_kuma_metrics_key_title,
+                            field='password', vault=config_uptime_kuma_metrics_key_vault, refresh=true)
+                     == (_config_uptime_kuma_minted.stdout | from_json).key }}
+          no_log: true
+      rescue:
+        - name: Say that the store could not be read
+          ansible.builtin.debug:
+            msg: The secret store could not be read after the failure, so the minted key is kept.
+
+    - name: Fail but keep a key that may be published
+      ansible.builtin.fail:
+        msg: >-
+          The minted metrics key may be in the secret store but could not be confirmed, so it was kept.
+          Run the role again. If it then reports an active key without a stored copy, remove that key in Kuma.
+      when:
+        - _config_uptime_kuma_minted.rc | default(1) == 0
+        - _config_uptime_kuma_published | bool
+
+    - name: Delete the newly minted key after a storage failure
+      ansible.builtin.command:
+        argv:
+          - "{{ _config_uptime_kuma_interpreter }}"
+          - -c
+          - "{{ lookup('ansible.builtin.file', role_path ~ '/files/api_key.py') }}"
+        stdin: >-
+          {{ {'url': config_uptime_kuma_url, 'username': config_uptime_kuma_username,
+              'password': config_uptime_kuma_password, 'name': config_uptime_kuma_metrics_key_name,
+              'action': 'delete', 'id': (_config_uptime_kuma_minted.stdout | from_json).id} | to_json }}
+      register: _config_uptime_kuma_rollback
+      changed_when: true
+      # A separate failure reports whether manual cleanup is required.
+      failed_when: false
+      no_log: true
+      when: _config_uptime_kuma_minted is defined and _config_uptime_kuma_minted.rc | default(1) == 0
+
+    - name: Report metrics key failure
+      ansible.builtin.fail:
+        msg: >-
+          {{ 'Metrics key storage failed; the newly minted key was deleted. If the item already exists with an empty password, remove it before retrying.'
+             if _config_uptime_kuma_rollback.rc | default(1) == 0 else
+             'Metrics key creation or storage failed; verify Kuma for an orphaned key and remove it before retrying.' }}

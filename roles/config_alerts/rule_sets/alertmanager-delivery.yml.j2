@@ -1,0 +1,30 @@
+#jinja2: trim_blocks: False
+---
+name: {{ rule_options.group_name | to_json }}
+rules:
+- alert: {{ (rule_options.alert_name_prefix ~ 'AlertmanagerNotificationsFailing') | to_json }}
+  expr: increase(alertmanager_notifications_failed_total{component="{{ rule_options.alertmanager_component }}"}[15m])
+    > 0
+  for: 0m
+  labels:
+    severity: critical
+    service_name: {{ rule_options.service_name | to_json }}
+    instance: {{ rule_options.instance | to_json }}
+{% set alert_description %}Alertmanager on {{ rule_options.site_name }} tried to hand a notification to its notification service and failed in the last 15 minutes, so alerts may not reach anyone.{% if rule_options.hints.get('AlertmanagerNotificationsFailing', '') %} {{ rule_options.hints['AlertmanagerNotificationsFailing'] }}{% endif %}{% endset %}
+  annotations:
+    summary: >-
+      The {{ rule_options.site_name }} Alertmanager is failing to deliver notifications
+    description: {{ alert_description | to_json }}
+
+- alert: {{ (rule_options.alert_name_prefix ~ 'AlertmanagerConfigReloadFailed') | to_json }}
+  expr: alertmanager_config_last_reload_successful{component="{{ rule_options.alertmanager_component }}"} == 0
+  for: 5m
+  labels:
+    severity: critical
+    service_name: {{ rule_options.service_name | to_json }}
+    instance: {{ rule_options.instance | to_json }}
+{% set alert_description %}It is still running the PREVIOUS config, so routing and inhibition may not be what the configuration says.{% if rule_options.hints.get('AlertmanagerConfigReloadFailed', '') %} {{ rule_options.hints['AlertmanagerConfigReloadFailed'] }}{% endif %}{% endset %}
+  annotations:
+    summary: >-
+      The {{ rule_options.site_name }} Alertmanager rejected its last config reload
+    description: {{ alert_description | to_json }}

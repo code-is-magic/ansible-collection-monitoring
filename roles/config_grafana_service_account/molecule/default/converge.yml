@@ -1,0 +1,170 @@
+---
+- name: Exercise the service account role against a local fixture
+  hosts: localhost
+  gather_facts: false
+  vars:
+    fixture_secret_file: "{{ fixture_dir.path }}/secrets.json"
+    fixture_url: "http://127.0.0.1:{{ lookup('ansible.builtin.file', fixture_dir.path ~ '/port') }}"
+  tasks:
+    - name: Clear previous fixture evidence
+      ansible.builtin.file: {path: /tmp/molecule-grafana-verified.json, state: absent}
+    - name: Create fixture directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: grafana-fixture-
+      register: fixture_dir
+    - name: Run fixture cases
+      block:
+        - name: Start fake Grafana
+          ansible.builtin.command:
+            argv: ["{{ ansible_playbook_python }}", "{{ playbook_dir }}/fake_grafana.py", "{{ fixture_dir.path }}/port"]
+          async: 120
+          poll: 0
+          changed_when: false
+        - name: Wait for the assigned port
+          ansible.builtin.wait_for:
+            path: "{{ fixture_dir.path }}/port"
+            timeout: 10
+        - name: Check mode does not create anything
+          ansible.builtin.command:
+            argv:
+              - "{{ ansible_playbook_python }}"
+              - -m
+              - ansible
+              - playbook
+              - --check
+              - --inventory=localhost,
+              - --connection=local
+              - "--extra-vars={{ {'fixture_url': fixture_url, 'fixture_secret_file': fixture_secret_file} | to_json }}"
+              - "{{ playbook_dir }}/check_account.yml"
+          register: check_run
+          changed_when: false
+        - name: Check mode says what it would do
+          ansible.builtin.assert:
+            that: ["'Would create the account and replace its token' in check_run.stdout"]
+        - name: Read state after check mode
+          ansible.builtin.uri: {url: "{{ fixture_url }}/state", return_content: true}
+          register: check_state
+        - name: Check mode left no account or token
+          ansible.builtin.assert:
+            that: ["check_state.json.accounts | length == 0", "check_state.json.minted == 0"]
+        - name: Check secret file does not exist
+          ansible.builtin.stat: {path: "{{ fixture_secret_file }}"}
+          register: check_secret
+        - ansible.builtin.assert: {that: ["not check_secret.stat.exists"]}
+        - name: Create account and token
+          ansible.builtin.include_tasks: _run_role.yml
+        - name: Read state after creation
+          ansible.builtin.uri: {url: "{{ fixture_url }}/state", return_content: true}
+          register: created
+        - ansible.builtin.assert:
+            that: ["created.json.accounts | length == 1", "created.json.minted == 1", "created.json.tokens == 1"]
+        - name: Run again with valid token
+          ansible.builtin.include_tasks: _run_role.yml
+        - name: Read state after second run
+          ansible.builtin.uri: {url: "{{ fixture_url }}/state", return_content: true}
+          register: repeated
+        - ansible.builtin.assert: {that: ["repeated.json.minted == 1", "repeated.json.tokens == 1"]}
+        - name: Reject the stored token
+          ansible.builtin.uri:
+            url: "{{ fixture_url }}/control"
+            method: POST
+            body_format: json
+            body: {reject: true}
+        - name: Replacement fails when storing fails
+          ansible.builtin.include_tasks: _expect_failure.yml
+          vars:
+            expected_task: Fail after an unverified replacement
+            fixture_fail_store: true
+        - name: Read state after failed replacement
+          ansible.builtin.uri: {url: "{{ fixture_url }}/state", return_content: true}
+          register: failed_replacement
+        - name: Confirm only the old token remains
+          ansible.builtin.assert:
+            that: ["failed_replacement.json.minted == 2", "failed_replacement.json.tokens == 1"]
+        - name: Read the old stored token
+          ansible.builtin.set_fact:
+            fixture_old_token: "{{ (lookup('ansible.builtin.file', fixture_secret_file) | from_json)['service/grafana/viewer-token'] }}"
+          no_log: true  # The fixture models a secret.
+        - name: Authenticate the old stored token after failure
+          ansible.builtin.uri:
+            url: "{{ fixture_url }}/api/user"
+            headers: {Authorization: "Bearer {{ fixture_old_token }}"}
+            status_code: [200]
+          no_log: true  # The fixture models a secret.
+        - name: Reject the stored token again
+          ansible.builtin.uri:
+            url: "{{ fixture_url }}/control"
+            method: POST
+            body_format: json
+            body: {reject: true}
+        - name: Replace invalid token
+          ansible.builtin.include_tasks: _run_role.yml
+        - name: Read state after replacement
+          ansible.builtin.uri: {url: "{{ fixture_url }}/state", return_content: true}
+          register: replaced
+        - ansible.builtin.assert: {that: ["replaced.json.minted == 3", "replaced.json.tokens == 1"]}
+        - name: Reject the stored token and its next replacement
+          ansible.builtin.uri:
+            url: "{{ fixture_url }}/control"
+            method: POST
+            body_format: json
+            body: {reject: true, reject_after_mint: true}
+        - name: A stored replacement that cannot authenticate fails the role
+          ansible.builtin.include_tasks: _expect_failure.yml
+          vars: {expected_task: Fail but keep a replacement that may be published}
+        - name: Let tokens authenticate again
+          ansible.builtin.uri:
+            url: "{{ fixture_url }}/control"
+            method: POST
+            body_format: json
+            body: {reject: false, reject_after_mint: false}
+        - name: Read state after the unverified replacement
+          ansible.builtin.uri: {url: "{{ fixture_url }}/state", return_content: true}
+          register: unverified
+        - name: Both tokens must survive
+          ansible.builtin.assert:
+            that: ["unverified.json.minted == 4", "unverified.json.tokens == 2"]
+        - name: The next run accepts the stored replacement
+          ansible.builtin.include_tasks: _run_role.yml
+        - name: Read state after the recovery run
+          ansible.builtin.uri: {url: "{{ fixture_url }}/state", return_content: true}
+          register: recovered
+        - name: The recovery run minted nothing
+          ansible.builtin.assert: {that: ["recovered.json.minted == 4"]}
+        - name: Allow dashboard writes
+          ansible.builtin.uri:
+            url: "{{ fixture_url }}/control"
+            method: POST
+            body_format: json
+            body: {writable: true}
+        - name: Viewer write must fail the role
+          ansible.builtin.include_tasks: _expect_failure.yml
+          vars: {expected_task: Verify a Viewer cannot write a dashboard}
+        - name: Configure duplicate accounts
+          ansible.builtin.uri:
+            url: "{{ fixture_url }}/control"
+            method: POST
+            body_format: json
+            body:
+              writable: false
+              accounts:
+                - {id: 1, name: viewer, role: Viewer, isDisabled: false}
+                - {id: 2, name: viewer, role: Viewer, isDisabled: false}
+        - name: Duplicate names must fail the role
+          ansible.builtin.include_tasks: _expect_failure.yml
+          vars: {expected_task: Reject duplicate accounts}
+        - name: Record successful fixture cases
+          ansible.builtin.copy:
+            dest: /tmp/molecule-grafana-verified.json
+            mode: '0644'
+            content: '{"cases": 8}'
+      always:
+        - name: Check whether fixture started
+          ansible.builtin.stat: {path: "{{ fixture_dir.path }}/port"}
+          register: port_file
+        - name: Stop fake Grafana
+          ansible.builtin.uri: {url: "{{ fixture_url }}/shutdown", method: POST, body_format: json, body: {}}
+          when: port_file.stat.exists
+        - name: Remove fixture state
+          ansible.builtin.file: {path: "{{ fixture_dir.path }}", state: absent}

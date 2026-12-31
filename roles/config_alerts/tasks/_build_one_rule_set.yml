@@ -1,0 +1,68 @@
+---
+- name: Read rule set defaults
+  ansible.builtin.set_fact:
+    _rule_defaults: "{{ lookup('ansible.builtin.file', role_path ~ '/rule_sets/' ~ _rule_set_name ~ '.defaults.yml') | from_yaml }}"
+
+- name: Validate the rule set options mapping
+  ansible.builtin.assert:
+    that:
+      - "config_alerts_rule_set_options[_rule_set_name] | default({}) is mapping"
+    fail_msg: "Options for rule set {{ _rule_set_name }} must be a mapping."
+
+- name: Reject unknown rule set parameters
+  ansible.builtin.assert:
+    that:
+      - "(config_alerts_rule_set_options[_rule_set_name] | default({})).keys() | list | difference((_rule_defaults.keys() | list) + (['instance'] if _rule_set_name == 'alertmanager-delivery' else [])) | length == 0"
+    fail_msg: "Unknown parameters or invalid options for rule set {{ _rule_set_name }}. Allowed: {{ _rule_defaults.keys() | list }}."
+
+- name: Validate parameter types
+  ansible.builtin.assert:
+    that:
+      - >-
+        (_rule_parameter.value is mapping and (config_alerts_rule_set_options[_rule_set_name] | default({}))[_rule_parameter.key] is mapping)
+        or (_rule_parameter.value is string and (config_alerts_rule_set_options[_rule_set_name] | default({}))[_rule_parameter.key] is string)
+        or (_rule_parameter.value is number and (config_alerts_rule_set_options[_rule_set_name] | default({}))[_rule_parameter.key] is number
+            and (config_alerts_rule_set_options[_rule_set_name] | default({}))[_rule_parameter.key] is not boolean and (config_alerts_rule_set_options[_rule_set_name] | default({}))[_rule_parameter.key] >= 0)
+    fail_msg: "Invalid value for parameter {{ _rule_parameter.key }} in rule set {{ _rule_set_name }}."
+  loop: "{{ _rule_defaults | dict2items }}"
+  loop_control:
+    loop_var: _rule_parameter
+    label: "{{ _rule_parameter.key }}"
+  when: _rule_parameter.key in (config_alerts_rule_set_options[_rule_set_name] | default({}))
+
+- name: Require the Alertmanager instance label
+  ansible.builtin.assert:
+    that:
+      - config_alerts_rule_set_options[_rule_set_name].instance is defined
+      - config_alerts_rule_set_options[_rule_set_name].instance is string
+      - config_alerts_rule_set_options[_rule_set_name].instance | length > 0
+    fail_msg: The alertmanager-delivery rule set requires a non-empty instance label.
+  when: _rule_set_name == 'alertmanager-delivery'
+
+- name: Merge rule set parameters
+  ansible.builtin.set_fact:
+    rule_options: "{{ _rule_defaults | combine(config_alerts_rule_set_options[_rule_set_name] | default({})) }}"
+
+- name: Validate hints mapping before rendering
+  ansible.builtin.assert:
+    that:
+      - rule_options.hints is mapping
+    fail_msg: Hints must be a mapping of alert names to text.
+
+- name: Render the rule set
+  ansible.builtin.set_fact:
+    _rendered_rule_set: "{{ lookup('ansible.builtin.template', role_path ~ '/rule_sets/' ~ _rule_set_name ~ '.yml.j2') | from_yaml }}"
+
+- name: Validate hints
+  ansible.builtin.assert:
+    that:
+      - rule_options.hints is mapping
+      - (rule_options.hints.keys() | list | difference(_alert_names)) | length == 0
+      - rule_options.hints.values() | select('string') | list | length == rule_options.hints | length
+    fail_msg: "Hints for {{ _rule_set_name }} must map unprefixed alert names to strings."
+  vars:
+    _alert_names: "{{ _rendered_rule_set.rules | map(attribute='alert') | map('regex_replace', '^' ~ (rule_options.alert_name_prefix | default('') | regex_escape), '') | list }}"
+
+- name: Append rendered rule set
+  ansible.builtin.set_fact:
+    _car_groups: "{{ _car_groups + [_rendered_rule_set] }}"

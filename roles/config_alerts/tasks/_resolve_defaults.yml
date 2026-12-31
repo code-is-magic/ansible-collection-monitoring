@@ -26,6 +26,8 @@
 
 - name: Resolve declared options over their generated defaults
   ansible.builtin.set_fact:
+    config_alerts_rule_sets: "{{ config_alerts_rule_sets | default(config_alerts_rule_sets__default) if config_alerts_rule_sets__default is defined else config_alerts_rule_sets | default(omit) }}"
+    config_alerts_rule_set_options: "{{ config_alerts_rule_set_options | default(config_alerts_rule_set_options__default) if config_alerts_rule_set_options__default is defined else config_alerts_rule_set_options | default(omit) }}"
     config_alerts_groups: "{{ config_alerts_groups | default(config_alerts_groups__default) if config_alerts_groups__default is defined else config_alerts_groups | default(omit) }}"
     config_alerts_state: "{{ config_alerts_state | default(config_alerts_state__default) if config_alerts_state__default is defined else config_alerts_state | default(omit) }}"
     config_alerts_dir: "{{ config_alerts_dir | default(config_alerts_dir__default) if config_alerts_dir__default is defined else config_alerts_dir | default(omit) }}"
@@ -36,6 +38,8 @@
 
 - name: Rebind the defaults on a repeat call, ignoring this role's own leftover facts
   ansible.builtin.set_fact:
+    config_alerts_rule_sets: "{{ config_alerts_rule_sets__default if config_alerts_rule_sets__default is defined else config_alerts_rule_sets | default(omit) }}"
+    config_alerts_rule_set_options: "{{ config_alerts_rule_set_options__default if config_alerts_rule_set_options__default is defined else config_alerts_rule_set_options | default(omit) }}"
     config_alerts_groups: "{{ config_alerts_groups__default if config_alerts_groups__default is defined else config_alerts_groups | default(omit) }}"
     config_alerts_state: "{{ config_alerts_state__default if config_alerts_state__default is defined else config_alerts_state | default(omit) }}"
     config_alerts_dir: "{{ config_alerts_dir__default if config_alerts_dir__default is defined else config_alerts_dir | default(omit) }}"

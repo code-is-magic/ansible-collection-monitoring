@@ -1,0 +1,79 @@
+---
+# AUTO-GENERATED defaults resolver — DO NOT EDIT.
+#
+# Source of truth: roles/config_uptime_kuma/meta/argument_specs.py
+# Regenerate:      venv/bin/python tools/argspec/cli.py x generate config_uptime_kuma
+#
+# Edits here are silently overwritten on the next generation. To change a value or its
+# documentation, change the OptionSpec in the source file above — descriptions there
+# are emitted as the comments in this file.
+
+# Binds every declared option to its generated default, so a caller-supplied value
+# wins and an unsupplied one falls back rather than evaluating Undefined.
+#
+# Include this FIRST from every entrypoint:
+#   - ansible.builtin.include_tasks: _resolve_defaults.yml
+#
+# Role-specific setup logic belongs in tasks/setup_vars.yml, NOT here — this file is
+# overwritten on every generation.
+#
+# TWO BRANCHES, because `set_fact` persists for the whole play. A role invoked twice in
+# one play would otherwise see its OWN leftover facts on the second call, so a later
+# caller that omitted an option silently inherited the earlier caller's value instead of
+# the declared default. On a repeat call this ignores the role's own facts and rebinds
+# the defaults; an include-level `vars:` shadows the fact, so a value the caller DID
+# supply this time still wins. Roles called once per play only ever run the first branch.
+
+- name: Resolve declared options over their generated defaults
+  ansible.builtin.set_fact:
+    config_uptime_kuma_notifications: "{{ config_uptime_kuma_notifications | default(config_uptime_kuma_notifications__default) if config_uptime_kuma_notifications__default is defined else config_uptime_kuma_notifications | default(omit) }}"
+    config_uptime_kuma_monitors: "{{ config_uptime_kuma_monitors | default(config_uptime_kuma_monitors__default) if config_uptime_kuma_monitors__default is defined else config_uptime_kuma_monitors | default(omit) }}"
+    config_uptime_kuma_monitor_defaults: "{{ config_uptime_kuma_monitor_defaults | default(config_uptime_kuma_monitor_defaults__default) if config_uptime_kuma_monitor_defaults__default is defined else config_uptime_kuma_monitor_defaults | default(omit) }}"
+    config_uptime_kuma_python: "{{ config_uptime_kuma_python | default(config_uptime_kuma_python__default) if config_uptime_kuma_python__default is defined else config_uptime_kuma_python | default(omit) }}"
+    config_uptime_kuma_manage_venv: "{{ config_uptime_kuma_manage_venv | default(config_uptime_kuma_manage_venv__default) if config_uptime_kuma_manage_venv__default is defined else config_uptime_kuma_manage_venv | default(omit) }}"
+    config_uptime_kuma_venv: "{{ config_uptime_kuma_venv | default(config_uptime_kuma_venv__default) if config_uptime_kuma_venv__default is defined else config_uptime_kuma_venv | default(omit) }}"
+    config_uptime_kuma_test_notifications: "{{ config_uptime_kuma_test_notifications | default(config_uptime_kuma_test_notifications__default) if config_uptime_kuma_test_notifications__default is defined else config_uptime_kuma_test_notifications | default(omit) }}"
+    config_uptime_kuma_metrics_key_name: "{{ config_uptime_kuma_metrics_key_name | default(config_uptime_kuma_metrics_key_name__default) if config_uptime_kuma_metrics_key_name__default is defined else config_uptime_kuma_metrics_key_name | default(omit) }}"
+    config_uptime_kuma_source: "{{ config_uptime_kuma_source | default(config_uptime_kuma_source__default) if config_uptime_kuma_source__default is defined else config_uptime_kuma_source | default(omit) }}"
+    config_uptime_kuma_investigate: "{{ config_uptime_kuma_investigate | default(config_uptime_kuma_investigate__default) if config_uptime_kuma_investigate__default is defined else config_uptime_kuma_investigate | default(omit) }}"
+    config_uptime_kuma_extra_labels: "{{ config_uptime_kuma_extra_labels | default(config_uptime_kuma_extra_labels__default) if config_uptime_kuma_extra_labels__default is defined else config_uptime_kuma_extra_labels | default(omit) }}"
+    config_uptime_kuma_alert_origin: "{{ config_uptime_kuma_alert_origin | default(config_uptime_kuma_alert_origin__default) if config_uptime_kuma_alert_origin__default is defined else config_uptime_kuma_alert_origin | default(omit) }}"
+    config_uptime_kuma_alert_summary: "{{ config_uptime_kuma_alert_summary | default(config_uptime_kuma_alert_summary__default) if config_uptime_kuma_alert_summary__default is defined else config_uptime_kuma_alert_summary | default(omit) }}"
+    config_uptime_kuma_alert_description: "{{ config_uptime_kuma_alert_description | default(config_uptime_kuma_alert_description__default) if config_uptime_kuma_alert_description__default is defined else config_uptime_kuma_alert_description | default(omit) }}"
+    config_uptime_kuma_title_template: "{{ config_uptime_kuma_title_template | default(config_uptime_kuma_title_template__default) if config_uptime_kuma_title_template__default is defined else config_uptime_kuma_title_template | default(omit) }}"
+    config_uptime_kuma_body_template: "{{ config_uptime_kuma_body_template | default(config_uptime_kuma_body_template__default) if config_uptime_kuma_body_template__default is defined else config_uptime_kuma_body_template | default(omit) }}"
+    config_uptime_kuma_apprise_template: "{{ config_uptime_kuma_apprise_template | default(config_uptime_kuma_apprise_template__default) if config_uptime_kuma_apprise_template__default is defined else config_uptime_kuma_apprise_template | default(omit) }}"
+    config_uptime_kuma_alertmanager_template: "{{ config_uptime_kuma_alertmanager_template | default(config_uptime_kuma_alertmanager_template__default) if config_uptime_kuma_alertmanager_template__default is defined else config_uptime_kuma_alertmanager_template | default(omit) }}"
+  when: not (_config_uptime_kuma__argspec_resolved | default(false))
+  # At least one option carries no_log, and set_fact would otherwise print every
+  # resolved value — including that one — in the task result.
+  no_log: true
+
+- name: Rebind the defaults on a repeat call, ignoring this role's own leftover facts
+  ansible.builtin.set_fact:
+    config_uptime_kuma_notifications: "{{ config_uptime_kuma_notifications__default if config_uptime_kuma_notifications__default is defined else config_uptime_kuma_notifications | default(omit) }}"
+    config_uptime_kuma_monitors: "{{ config_uptime_kuma_monitors__default if config_uptime_kuma_monitors__default is defined else config_uptime_kuma_monitors | default(omit) }}"
+    config_uptime_kuma_monitor_defaults: "{{ config_uptime_kuma_monitor_defaults__default if config_uptime_kuma_monitor_defaults__default is defined else config_uptime_kuma_monitor_defaults | default(omit) }}"
+    config_uptime_kuma_python: "{{ config_uptime_kuma_python__default if config_uptime_kuma_python__default is defined else config_uptime_kuma_python | default(omit) }}"
+    config_uptime_kuma_manage_venv: "{{ config_uptime_kuma_manage_venv__default if config_uptime_kuma_manage_venv__default is defined else config_uptime_kuma_manage_venv | default(omit) }}"
+    config_uptime_kuma_venv: "{{ config_uptime_kuma_venv__default if config_uptime_kuma_venv__default is defined else config_uptime_kuma_venv | default(omit) }}"
+    config_uptime_kuma_test_notifications: "{{ config_uptime_kuma_test_notifications__default if config_uptime_kuma_test_notifications__default is defined else config_uptime_kuma_test_notifications | default(omit) }}"
+    config_uptime_kuma_metrics_key_name: "{{ config_uptime_kuma_metrics_key_name__default if config_uptime_kuma_metrics_key_name__default is defined else config_uptime_kuma_metrics_key_name | default(omit) }}"
+    config_uptime_kuma_source: "{{ config_uptime_kuma_source__default if config_uptime_kuma_source__default is defined else config_uptime_kuma_source | default(omit) }}"
+    config_uptime_kuma_investigate: "{{ config_uptime_kuma_investigate__default if config_uptime_kuma_investigate__default is defined else config_uptime_kuma_investigate | default(omit) }}"
+    config_uptime_kuma_extra_labels: "{{ config_uptime_kuma_extra_labels__default if config_uptime_kuma_extra_labels__default is defined else config_uptime_kuma_extra_labels | default(omit) }}"
+    config_uptime_kuma_alert_origin: "{{ config_uptime_kuma_alert_origin__default if config_uptime_kuma_alert_origin__default is defined else config_uptime_kuma_alert_origin | default(omit) }}"
+    config_uptime_kuma_alert_summary: "{{ config_uptime_kuma_alert_summary__default if config_uptime_kuma_alert_summary__default is defined else config_uptime_kuma_alert_summary | default(omit) }}"
+    config_uptime_kuma_alert_description: "{{ config_uptime_kuma_alert_description__default if config_uptime_kuma_alert_description__default is defined else config_uptime_kuma_alert_description | default(omit) }}"
+    config_uptime_kuma_title_template: "{{ config_uptime_kuma_title_template__default if config_uptime_kuma_title_template__default is defined else config_uptime_kuma_title_template | default(omit) }}"
+    config_uptime_kuma_body_template: "{{ config_uptime_kuma_body_template__default if config_uptime_kuma_body_template__default is defined else config_uptime_kuma_body_template | default(omit) }}"
+    config_uptime_kuma_apprise_template: "{{ config_uptime_kuma_apprise_template__default if config_uptime_kuma_apprise_template__default is defined else config_uptime_kuma_apprise_template | default(omit) }}"
+    config_uptime_kuma_alertmanager_template: "{{ config_uptime_kuma_alertmanager_template__default if config_uptime_kuma_alertmanager_template__default is defined else config_uptime_kuma_alertmanager_template | default(omit) }}"
+  when: _config_uptime_kuma__argspec_resolved | default(false)
+  # At least one option carries no_log, and set_fact would otherwise print every
+  # resolved value — including that one — in the task result.
+  no_log: true
+
+- name: Record that this role has resolved its options in this play
+  ansible.builtin.set_fact:
+    _config_uptime_kuma__argspec_resolved: true

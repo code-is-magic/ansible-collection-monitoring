@@ -1,0 +1,62 @@
+---
+# AUTO-GENERATED argument spec — DO NOT EDIT.
+# Source of truth: roles/config_grafana_service_account/meta/argument_specs.py
+argument_specs:
+  main:
+    short_description: Manage and verify a Grafana service account
+    version_added: '1.0'
+    author: Collection maintainers
+    options:
+      grafana_service_account_api_url:
+        description:
+          - Grafana API base URL.
+        type: str
+        required: false
+        default: "http://127.0.0.1:3000"
+      grafana_service_account_admin_user:
+        description:
+          - Grafana administrator username.
+        type: str
+        required: false
+        default: admin
+      grafana_service_account_admin_password:
+        description:
+          - Grafana administrator password.
+        type: str
+        required: true
+        no_log: true
+      grafana_service_account_name:
+        description:
+          - Service account name.
+        type: str
+        required: false
+        default: viewer
+      grafana_service_account_role:
+        description:
+          - Grafana service account role.
+        type: str
+        required: false
+        default: Viewer
+        choices:
+          - Viewer
+          - Editor
+          - Admin
+          - None
+      grafana_service_account_token_name:
+        description:
+          - Token name.
+        type: str
+        required: false
+        default: viewer-token
+      grafana_service_account_secret_title:
+        description:
+          - Secret store item title.
+        type: str
+        required: false
+        default: service/grafana/viewer-token
+      grafana_service_account_secret_purpose:
+        description:
+          - Purpose saved with a new secret.
+        type: str
+        required: false
+        default: Grafana service account token

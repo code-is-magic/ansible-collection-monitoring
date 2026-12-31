@@ -1,0 +1,88 @@
+#jinja2: trim_blocks: False
+{% set line_filter %}|~ `(?i)(error|fail|fatal|panic|traceback|exception|refus|denied|timeout|timed out|unavailable|unreachable|unable|invalid|corrupt|oom|out of memory|killed|abort|crash|reject|expired|no space|read-only|degraded|segfault|not permitted|unauthorized|critical|stale|dropped|retrying|backoff|no such)`
+          != `refused to do a recursive query`
+          !~ `query failed \(REFUSED\) for (\w|-)+/IN/`
+          !~ `client @0x\w+ \S+ \(\S+\): query: `
+          !~ `(::(DEBUG|INFO)::| (TRC|DBG|INF|TRACE|DEBUG|INFO) |\x5b(TRC|VRB|DBG|INF|Trace|Verbose|Debug|Info)\x5d|level=(trace|debug|info)( |$)|"level":"(trace|debug|info)")`{% endset %}
+---
+name: {{ rule_options.group_name | to_json }}
+interval: {{ rule_options.interval | to_json }}
+rules:
+- alert: {{ (rule_options.alert_name_prefix ~ 'ContainerLogsStopped') | to_json }}
+  expr: sum(count_over_time({{ rule_options.container_selector }}[10m])) < {{ rule_options.container_log_minimum
+    }}
+  for: 10m
+  labels:
+    severity: critical
+    alert_source: loki
+{% set alert_description %}Fewer than {{ rule_options.container_log_minimum }} container log lines reached Loki in the last 10 minutes. Alloy is probably down on the monitoring host, or Loki is rejecting writes. While this is firing, EVERY log-based alert is blind — treat it as an outage of the alerting system itself, not just of logging.{% if rule_options.hints.get('ContainerLogsStopped', '') %} {{ rule_options.hints['ContainerLogsStopped'] }}{% endif %}{% endset %}
+  annotations:
+    summary: >-
+      Container log shipping to Loki has stopped
+    description: {{ alert_description | to_json }}
+
+- alert: {{ (rule_options.alert_name_prefix ~ 'JournalLogsStopped') | to_json }}
+  expr: sum(count_over_time({{ rule_options.journal_selector }}[15m])) < {{ rule_options.journal_log_minimum }}
+  for: 15m
+  labels:
+    severity: critical
+    alert_source: loki
+{% set alert_description %}Fewer than {{ rule_options.journal_log_minimum }} journal lines reached Loki in 15 minutes. This is the systemd side of the pipeline — host-level problems (OOM kills, disk errors, unit failures) are logged here and would now be invisible.{% if rule_options.hints.get('JournalLogsStopped', '') %} {{ rule_options.hints['JournalLogsStopped'] }}{% endif %}{% endset %}
+  annotations:
+    summary: >-
+      Journal log shipping to Loki has stopped
+    description: {{ alert_description | to_json }}
+
+- alert: ServiceLogErrorRateHigh
+  expr: |-
+    (
+      sum by (service_name, instance) (
+        count_over_time(
+          {{ rule_options.container_selector }}
+          {{ line_filter }}
+          [5m]
+        )
+      ) > {{ rule_options.error_log_minimum }}
+    ) and (
+      sum by (service_name, instance) (
+        count_over_time(
+          {{ rule_options.container_selector }}
+          {{ line_filter }}
+          [5m]
+        )
+      )
+      >
+      {{ rule_options.error_baseline_multiplier }} * (
+        sum by (service_name, instance) (
+          count_over_time(
+            {{ rule_options.container_selector }}
+            {{ line_filter | replace('\n          ', '\n            ') }}
+            [24h]
+          )
+        ) / 288
+      )
+    )
+  for: 10m
+  labels:
+    severity: warning
+    alert_source: loki
+{% set alert_description %}This service is producing more than {{ rule_options.error_baseline_multiplier }}x its own 24-hour average rate of problem-shaped log lines, and more than {{ rule_options.error_log_minimum }} lines per 5 minutes, sustained for 10 minutes. The filter catches lines carrying no "error" token at all.{% if rule_options.hints.get('ServiceLogErrorRateHigh', '') %} {{ rule_options.hints['ServiceLogErrorRateHigh'] }}{% endif %}{% endset %}
+  annotations:
+    summary: >-
+      {% raw %}{{ $labels.service_name }}{% endraw %} on {% raw %}{{ $labels.instance }}{% endraw %} is logging problem lines at {% raw %}{{ $value }}{% endraw %}/5m — over {{ rule_options.error_baseline_multiplier }}x its own normal rate
+    description: {{ alert_description | to_json }}
+
+- alert: ChattyServiceStoppedLogging
+  expr: |-
+    sum by (service_name) (
+      count_over_time({platform="docker", service_name=~"{{ rule_options.chatty_services }}"}[15m])
+    ) < {{ rule_options.chatty_log_minimum }}
+  for: 15m
+  labels:
+    severity: warning
+    alert_source: loki
+{% set alert_description %}This service normally logs thousands of lines per hour and has produced almost nothing for 15 minutes, while the rest of the log pipeline is still delivering. The container is probably crashed, hung, or restarting in a loop. Check `docker ps` on its host and the service's own logs in Grafana Explore with {service_name="<name>"}. NOTE this rule is an ALLOW-LIST of reliably chatty services — adding a service that is legitimately idle for long periods would make it fire on a healthy host.{% if rule_options.hints.get('ChattyServiceStoppedLogging', '') %} {{ rule_options.hints['ChattyServiceStoppedLogging'] }}{% endif %}{% endset %}
+  annotations:
+    summary: >-
+      {% raw %}{{ $labels.service_name }}{% endraw %} has stopped logging ({% raw %}{{ $value }}{% endraw %} lines in 15m)
+    description: {{ alert_description | to_json }}

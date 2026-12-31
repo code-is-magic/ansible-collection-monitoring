@@ -11,7 +11,7 @@ argument_specs:
   main:
     short_description: Install one owner's Loki LogQL alert rules into the ruler's tenant directory
     description:
-      - MECHANISM ONLY — this role does not own any alert rule. Rules are owned by the
+      - The role installs caller-owned rules and optional named rule sets. Rules are owned by the
       - "play that deploys the thing being alerted on: a rule about a service's error"
       - rate belongs to the play that deploys that service, not to a central alerting
       - play and not to service_loki. Each caller passes its own rules and a unique
@@ -61,6 +61,22 @@ argument_specs:
           - "'fleet-logs'. Restricted to [a-z0-9-] so it cannot escape the rules dir."
         type: str
         required: true
+      config_log_alerts_rule_sets:
+        description:
+          - Named optional rule sets to append to caller-supplied groups.
+        type: list
+        required: false
+        default: []
+        elements: str
+        choices:
+          - log-pipeline
+      config_log_alerts_rule_set_options:
+        description:
+          - Rule set names mapped to parameters; hints map unprefixed alert names to text.
+        type: dict
+        required: false
+        default: {}
+
       config_log_alerts_groups:
         description:
           - 'Loki ruler rule groups, exactly as Loki models them: a list of'

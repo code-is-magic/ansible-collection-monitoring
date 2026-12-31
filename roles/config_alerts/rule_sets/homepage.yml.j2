@@ -1,0 +1,27 @@
+#jinja2: trim_blocks: False
+---
+name: {{ rule_options.group_name | to_json }}
+rules:
+- alert: HomepageContainerDown
+  expr: docker_container_running{name="{{ rule_options.homepage_container }}", instance="{{ rule_options.homepage_instance
+    }}"} == 0
+  for: 10m
+  labels:
+    severity: warning
+{% set alert_description %}The homepage container on the monitoring guest has been stopped for 10 minutes.{% if rule_options.hints.get('HomepageContainerDown', '') %} {{ rule_options.hints['HomepageContainerDown'] }}{% endif %}{% endset %}
+  annotations:
+    summary: >-
+      Homepage container is not running on {% raw %}{{ or $labels.node $labels.instance }}{% endraw %}
+    description: {{ alert_description | to_json }}
+
+- alert: HomepageMetricsMissing
+  expr: absent(docker_container_running{name="{{ rule_options.homepage_container }}", instance="{{ rule_options.homepage_instance
+    }}"})
+  for: 30m
+  labels:
+    severity: warning
+{% set alert_description %}docker_container_running{name="{{ rule_options.homepage_container }}"} has no series, so HomepageContainerDown cannot fire and the dashboard is effectively unmonitored.{% if rule_options.hints.get('HomepageMetricsMissing', '') %} {{ rule_options.hints['HomepageMetricsMissing'] }}{% endif %}{% endset %}
+  annotations:
+    summary: >-
+      No container metrics for the homepage — it is UNMONITORED
+    description: {{ alert_description | to_json }}

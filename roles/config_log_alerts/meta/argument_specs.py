@@ -11,7 +11,7 @@ argument_specs = ArgumentSpecs(
                 "Install one owner's Loki LogQL alert rules into the ruler's tenant directory"
             ),
             description=[
-                "MECHANISM ONLY — this role does not own any alert rule. Rules are owned by the",
+                "The role installs caller-owned rules and optional named rule sets. Rules are owned by the",
                 "play that deploys the thing being alerted on: a rule about a service's error",
                 "rate belongs to the play that deploys that service, not to a central alerting",
                 "play and not to service_loki. Each caller passes its own rules and a unique",
@@ -63,6 +63,15 @@ argument_specs = ArgumentSpecs(
                         "thing being alerted on, not the alert topic: 'app-stack', 'traefik',",
                         "'fleet-logs'. Restricted to [a-z0-9-] so it cannot escape the rules dir.",
                     ],
+                ),
+                "config_log_alerts_rule_sets": OptionSpec(
+                    type="list", elements="str", required=False, default=[],
+                    choices=['log-pipeline'],
+                    description=["Named optional rule sets to append to caller-supplied groups."],
+                ),
+                "config_log_alerts_rule_set_options": OptionSpec(
+                    type="dict", required=False, default={},
+                    description=["Rule set names mapped to parameters; hints map unprefixed alert names to text."],
                 ),
                 "config_log_alerts_groups": OptionSpec(
                     type="list",

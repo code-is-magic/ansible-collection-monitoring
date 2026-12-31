@@ -1,0 +1,22 @@
+---
+- name: List the fixture item when its file exists
+  ansible.builtin.set_fact:
+    secrets_manager_list_out: "{{ ['example/metrics-key'] if lookup('ansible.builtin.env', 'KUMA_FAKE_STORE') is exists else [] }}"
+  when: secrets_manager_action == 'list'
+
+- name: Refuse to store when the case says so
+  ansible.builtin.fail:
+    msg: fixture store rejected the write
+  when:
+    - secrets_manager_action == 'ensure'
+    - lookup('ansible.builtin.env', 'KUMA_FAKE_CASE') == 'key-store-fails'
+
+- name: Store the value in the fixture file
+  ansible.builtin.copy:
+    content: "{{ secrets_manager_value }}"
+    dest: "{{ lookup('ansible.builtin.env', 'KUMA_FAKE_STORE') }}"
+    mode: "0600"
+    # The real `ensure` reports success and leaves an existing item alone.
+    force: false
+  when: secrets_manager_action == 'ensure'
+  no_log: true

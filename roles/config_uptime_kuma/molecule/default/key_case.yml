@@ -1,0 +1,18 @@
+---
+- name: Exercise the metrics key entrypoint
+  hosts: localhost
+  gather_facts: false
+  vars:
+    secrets_manager_allowed_vaults: [example-vault]
+  tasks:
+    - name: Ensure the metrics key
+      ansible.builtin.include_role:
+        name: config_uptime_kuma
+        tasks_from: metrics_key
+      vars:
+        config_uptime_kuma_url: https://example.com
+        config_uptime_kuma_username: example
+        config_uptime_kuma_password: fixture-password-to-redact
+        config_uptime_kuma_python: "{{ ansible_playbook_python }}"
+        config_uptime_kuma_metrics_key_title: example/metrics-key
+        config_uptime_kuma_metrics_key_vault: example-vault

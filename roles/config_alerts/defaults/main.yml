@@ -9,6 +9,12 @@
 # are emitted as the comments in this file.
 # Entrypoint:      main
 
+# Named optional rule sets to append to caller-supplied groups.
+config_alerts_rule_sets__default: []
+
+# Rule set names mapped to their parameters; see rule_sets defaults.
+config_alerts_rule_set_options__default: {}
+
 # Prometheus rule groups, exactly as Prometheus models them: a list of
 # {name, rules[]} where each rule is {alert, expr, for?, labels?,
 # annotations?}. Passed through structurally rather than reshaped, so the

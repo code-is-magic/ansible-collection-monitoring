@@ -200,3 +200,32 @@ calls, the inhibit/discard/bind-address shapes, and the heartbeat receiver's
 HTTPS URL + mTLS `tls_config` (offline; no real cert/key or tunnel needed — the
 scenario writes fixed in-container file paths only, it never provisions
 credentials).
+
+## Optional delivery proof
+
+Invoke `tasks_from: prove_delivery` explicitly to send three synthetic alerts through a running Alertmanager. The proof checks that the same-site child is inhibited, the other-site child and parent are active, and at least two notifications were sent without an increase in integration failures. The notification counters cover the entire integration: unrelated notifications during the wait can satisfy the increase, and unrelated failures can fail the check. It resolves the alerts even if a check fails. Notifications reach real receivers; confirm their arrival separately. Configure routing so the two active alerts form distinct groups and select a test site that cannot inhibit production alerts. Choose a wait longer than the route's group wait. Check mode only reports the intended proof.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `alertmanager_proof_url` | `http://127.0.0.1:9093` | Alertmanager API and metrics URL. |
+| `alertmanager_proof_alertname` | `UptimeKumaMonitorDown` | Alert name selected by inhibition rules. |
+| `alertmanager_proof_service_label` | `service_name` | Service matcher label name. |
+| `alertmanager_proof_site_label` | `site` | Equality matcher label name. |
+| `alertmanager_proof_parent` | `proof-parent` | Source service value. |
+| `alertmanager_proof_child` | `proof-child` | Same-site target service value. |
+| `alertmanager_proof_other_child` | `proof-child-other` | Other-site target service value. |
+| `alertmanager_proof_site` | `proof` | Synthetic site value. |
+| `alertmanager_proof_other_site` | `proof-other` | Different synthetic site value. |
+| `alertmanager_proof_severity` | `info` | Synthetic alert severity. |
+| `alertmanager_proof_wait_seconds` | `50` | Delivery wait in seconds. |
+| `alertmanager_proof_integration` | `webhook` | Integration label in notification metrics. |
+
+```yaml
+- name: Prove alert delivery
+  ansible.builtin.include_role:
+    name: richard_lynch.monitoring.service_alert_manager
+    tasks_from: prove_delivery
+  vars:
+    alertmanager_proof_parent: example-parent
+    alertmanager_proof_child: example-child
+```

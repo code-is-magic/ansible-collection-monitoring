@@ -1,0 +1,13 @@
+---
+group_name: host-baseline
+hints: {}
+host_role: host
+filesystem_job_pattern: integrations/.*
+disk_mountpoint_matcher: mountpoint!="/mnt/storage"
+excluded_filesystem_types: tmpfs|overlay|squashfs|ramfs|fuse.*|vfat
+disk_percent: 90
+disk_free_bytes: 250e9
+disk_critical_percent: 97
+memory_percent: 90
+readonly_excluded_filesystem_types: tmpfs|overlay|squashfs
+readonly_excluded_mountpoints: /sysroot(/.*)?|/usr/share/.*

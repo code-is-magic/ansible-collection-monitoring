@@ -26,6 +26,8 @@
 
 - name: Resolve declared options over their generated defaults
   ansible.builtin.set_fact:
+    config_log_alerts_rule_sets: "{{ config_log_alerts_rule_sets | default(config_log_alerts_rule_sets__default) if config_log_alerts_rule_sets__default is defined else config_log_alerts_rule_sets | default(omit) }}"
+    config_log_alerts_rule_set_options: "{{ config_log_alerts_rule_set_options | default(config_log_alerts_rule_set_options__default) if config_log_alerts_rule_set_options__default is defined else config_log_alerts_rule_set_options | default(omit) }}"
     config_log_alerts_groups: "{{ config_log_alerts_groups | default(config_log_alerts_groups__default) if config_log_alerts_groups__default is defined else config_log_alerts_groups | default(omit) }}"
     config_log_alerts_state: "{{ config_log_alerts_state | default(config_log_alerts_state__default) if config_log_alerts_state__default is defined else config_log_alerts_state | default(omit) }}"
     config_log_alerts_container: "{{ config_log_alerts_container | default(config_log_alerts_container__default) if config_log_alerts_container__default is defined else config_log_alerts_container | default(omit) }}"
@@ -40,6 +42,8 @@
 
 - name: Rebind the defaults on a repeat call, ignoring this role's own leftover facts
   ansible.builtin.set_fact:
+    config_log_alerts_rule_sets: "{{ config_log_alerts_rule_sets__default if config_log_alerts_rule_sets__default is defined else config_log_alerts_rule_sets | default(omit) }}"
+    config_log_alerts_rule_set_options: "{{ config_log_alerts_rule_set_options__default if config_log_alerts_rule_set_options__default is defined else config_log_alerts_rule_set_options | default(omit) }}"
     config_log_alerts_groups: "{{ config_log_alerts_groups__default if config_log_alerts_groups__default is defined else config_log_alerts_groups | default(omit) }}"
     config_log_alerts_state: "{{ config_log_alerts_state__default if config_log_alerts_state__default is defined else config_log_alerts_state | default(omit) }}"
     config_log_alerts_container: "{{ config_log_alerts_container__default if config_log_alerts_container__default is defined else config_log_alerts_container | default(omit) }}"

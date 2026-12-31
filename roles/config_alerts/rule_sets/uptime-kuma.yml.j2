@@ -1,0 +1,17 @@
+#jinja2: trim_blocks: False
+---
+name: {{ rule_options.group_name | to_json }}
+rules:
+- alert: UptimeKumaMonitorDown
+  expr: monitor_status{job="{{ rule_options.uptime_job }}"} == 0
+  for: 1m
+  labels:
+    severity: '{% raw %}{{ if eq $labels.monitor_type "push" }}warning{{ else }}critical{{ end }}{% endraw %}'
+    service_name: '{% raw %}{{ $labels.monitor_name }}{% endraw %}'
+    instance: '{% raw %}{{ if or (eq $labels.monitor_type "http") (eq $labels.monitor_type "keyword") }}{{ $labels.monitor_url
+      }}{{ else }}{{ $labels.monitor_hostname }}{{ end }}{% endraw %}'
+{% set alert_description %}The {{ rule_options.site_name }} Uptime Kuma reports this check DOWN after its own retries. The probe runs from inside the site, so this is how the service looks from the probe location.{% if rule_options.hints.get('UptimeKumaMonitorDown', '') %} {{ rule_options.hints['UptimeKumaMonitorDown'] }}{% endif %}{% endset %}
+  annotations:
+    summary: >-
+      {% raw %}{{ $labels.monitor_name }} is DOWN — Uptime Kuma's {{ $labels.monitor_type }} check is failing{% endraw %}
+    description: {{ alert_description | to_json }}

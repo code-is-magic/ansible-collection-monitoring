@@ -1,0 +1,32 @@
+---
+- name: Inspect fixture secret store
+  ansible.builtin.stat:
+    path: "{{ fixture_secret_file }}"
+  register: _fixture_secret_stat
+  no_log: true  # The fixture models a secret store.
+- name: Read fixture secret store
+  ansible.builtin.set_fact:
+    _fixture_secrets: "{{ lookup('ansible.builtin.file', fixture_secret_file) | from_json if _fixture_secret_stat.stat.exists else {} }}"
+  no_log: true  # The fixture models a secret store.
+- name: List fixture secrets
+  ansible.builtin.set_fact:
+    secrets_manager_list_out: "{{ _fixture_secrets.keys() | list }}"
+  when: secrets_manager_action == 'list'
+  no_log: true  # The fixture models a secret store.
+- name: Get fixture secret
+  ansible.builtin.set_fact:
+    secrets_manager_value_out: "{{ _fixture_secrets[secrets_manager_title] }}"
+  when: secrets_manager_action == 'get'
+  no_log: true  # The fixture models a secret store.
+- name: Simulate a secret store failure
+  ansible.builtin.fail:
+    msg: Fixture secret store failure.
+  when: secrets_manager_action in ['generate', 'roll'] and fixture_fail_store | default(false)
+  no_log: true  # The fixture models a secret store.
+- name: Save fixture secret
+  ansible.builtin.copy:
+    dest: "{{ fixture_secret_file }}"
+    content: "{{ _fixture_secrets | combine({secrets_manager_title: secrets_manager_value}) | to_json }}"
+    mode: '0600'
+  when: secrets_manager_action in ['generate', 'roll']
+  no_log: true  # The fixture models a secret store.

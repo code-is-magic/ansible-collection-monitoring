@@ -1,0 +1,12 @@
+---
+# AUTO-GENERATED defaults file — DO NOT EDIT.
+# Source of truth: roles/config_grafana_service_account/meta/argument_specs.py
+# Entrypoint: main
+
+grafana_service_account_api_url__default: "http://127.0.0.1:3000"
+grafana_service_account_admin_user__default: admin
+grafana_service_account_name__default: viewer
+grafana_service_account_role__default: Viewer
+grafana_service_account_token_name__default: viewer-token
+grafana_service_account_secret_title__default: service/grafana/viewer-token
+grafana_service_account_secret_purpose__default: Grafana service account token

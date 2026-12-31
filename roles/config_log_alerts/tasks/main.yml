@@ -7,6 +7,9 @@
   # default can never be declared-but-dead (the variable evaluating Undefined at run time).
   ansible.builtin.include_tasks: _resolve_defaults.yml
 
+- name: Build the requested named rule sets
+  ansible.builtin.include_tasks: _build_rule_sets.yml
+
 - name: Validate the owner name
   # The owner becomes a filename inside the container. Without this an owner of '../chunks' would
   # write outside the tenant rule directory — into Loki's own chunk store. \w-style explicit
@@ -27,9 +30,9 @@
   # silently remove this owner's entire log-alert coverage while reporting success.
   ansible.builtin.assert:
     that:
-      - config_log_alerts_groups | length > 0
+      - _cla_groups | length > 0
     fail_msg: >-
-      config_log_alerts_state=present requires config_log_alerts_groups. Pass state=absent to
+      config_log_alerts_state=present requires config_log_alerts_groups or a named rule set. Pass state=absent to
       remove owner '{{ config_log_alerts_owner }}' instead of installing an empty rule set.
     quiet: true
   when: config_log_alerts_state == 'present'
@@ -62,7 +65,7 @@
       # so other files here belong to other owners and are none of this owner's business. Cleanup
       # is the owner's job: the same play removes this file by calling config_log_alerts with
       # state=absent.
-      {{ {'groups': config_log_alerts_groups} | to_nice_yaml(indent=2, width=120) }}
+      {{ {'groups': _cla_groups} | to_nice_yaml(indent=2, width=120) }}
 
 # --- validate BEFORE installing -----------------------------------------------------------------
 # Loki ships NO rule linter (there is no promtool equivalent), so validation runs each expression
@@ -81,7 +84,7 @@
     - name: Collect every expression in this owner's rules
       ansible.builtin.set_fact:
         _cla_exprs: >-
-          {{ config_log_alerts_groups
+          {{ _cla_groups
              | map(attribute='rules') | flatten
              | map(attribute='expr') | list }}
 
@@ -92,7 +95,7 @@
       ansible.builtin.assert:
         that:
           - (_cla_exprs | length)
-            == (config_log_alerts_groups | map(attribute='rules') | flatten | length)
+            == (_cla_groups | map(attribute='rules') | flatten | length)
           - _cla_exprs | reject('string') | list | length == 0
           - _cla_exprs | map('trim') | select('equalto', '') | list | length == 0
         fail_msg: >-

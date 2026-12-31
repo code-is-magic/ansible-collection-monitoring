@@ -1,0 +1,18 @@
+---
+- name: Validate selected rule sets and option names
+  ansible.builtin.assert:
+    that:
+      - (config_alerts_rule_sets | difference(['monitoring-core', 'host-baseline', 'homepage', 'uptime-kuma', 'alertmanager-delivery']) | length) == 0
+      - (config_alerts_rule_sets | unique | list | length) == (config_alerts_rule_sets | length)
+      - (config_alerts_rule_set_options.keys() | list | difference(config_alerts_rule_sets) | length) == 0
+    fail_msg: "Unknown or duplicate rule set, or options for an unselected set: {{ config_alerts_rule_sets }} / {{ config_alerts_rule_set_options.keys() | list }}."
+
+- name: Start with caller-provided groups
+  ansible.builtin.set_fact:
+    _car_groups: "{{ config_alerts_groups }}"
+
+- name: Render each selected rule set
+  ansible.builtin.include_tasks: _build_one_rule_set.yml
+  loop: "{{ config_alerts_rule_sets }}"
+  loop_control:
+    loop_var: _rule_set_name

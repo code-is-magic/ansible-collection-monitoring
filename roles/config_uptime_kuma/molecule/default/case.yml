@@ -1,0 +1,28 @@
+---
+- name: Exercise Kuma reconciliation
+  hosts: localhost
+  gather_facts: false
+  vars:
+    config_uptime_kuma_url: https://example.com
+    config_uptime_kuma_username: example
+    config_uptime_kuma_password: fixture-password-to-redact
+  tasks:
+    - name: Reconcile definitions
+      ansible.builtin.include_role:
+        name: config_uptime_kuma
+      vars:
+        config_uptime_kuma_python: "{{ ansible_playbook_python }}"
+        config_uptime_kuma_notifications: >-
+          {{ [{'name': 'channel-good', 'type': 'smtp', 'is_default': true,
+              'config': {'smtpPassword': config_uptime_kuma_password ~ '-smtp'}}]
+             + ([{'name': 'channel-bad', 'type': 'smtp'}] if case == 'channels' else []) }}
+        config_uptime_kuma_test_notifications: "{{ case == 'channels' }}"
+        config_uptime_kuma_monitors:
+          - name: monitor-one
+            type: http
+            url: https://example.com/one
+            headers:
+              Authorization: "{{ config_uptime_kuma_password }}-header"
+          - name: monitor-two
+            type: push
+            state: "{{ 'absent' if case == 'drift' else 'present' }}"

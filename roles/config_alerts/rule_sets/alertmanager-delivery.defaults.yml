@@ -1,0 +1,7 @@
+---
+group_name: alertmanager-delivery
+hints: {}
+alert_name_prefix: ''
+site_name: monitored site
+alertmanager_component: alertmanager
+service_name: alertmanager

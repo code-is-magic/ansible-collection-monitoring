@@ -9,6 +9,12 @@
 # are emitted as the comments in this file.
 # Entrypoint:      main
 
+# Named optional rule sets to append to caller-supplied groups.
+config_log_alerts_rule_sets__default: []
+
+# Rule set names mapped to their parameters; see rule_sets defaults.
+config_log_alerts_rule_set_options__default: {}
+
 # Loki ruler rule groups, exactly as Loki models them: a list of
 # {name, interval?, rules[]} where each rule is {alert, expr, for?,
 # labels?, annotations?}. `expr` is LogQL, not PromQL — it must be a
