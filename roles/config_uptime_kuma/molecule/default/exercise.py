@@ -105,6 +105,10 @@ require(rc != 0 and 'the newly minted key was deleted' in out, 'a failed store w
 require(json.loads(state.read_text())['next_id'] > json.loads(before)['next_id'], 'the failing case never minted a key')
 require(live_keys() == [] and not store.exists(), 'a failed store left a key behind')
 results['key-store-fails'] = recap
+rc, out, recap = run('key-store-ignored', playbook='key_case.yml')
+require(rc != 0 and 'the newly minted key was deleted' in out, 'an unwritten store was not noticed')
+require(live_keys() == [] and not store.exists(), 'an unwritten store left a key behind')
+results['key-store-ignored'] = recap
 rc, out, recap = run('key-create', playbook='key_case.yml')
 require(rc == 0 and len(live_keys()) == 1, 'the key was not minted after an earlier failure')
 require(store.read_text() == f"uk{live_keys()[0]['id']}_fixture-minted-key", 'the stored key is not the live key')

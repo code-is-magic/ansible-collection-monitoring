@@ -205,6 +205,54 @@
             fail_msg: Stored replacement did not authenticate as the intended service account.
           no_log: true
       rescue:
+        # Consumers read the token from the store. Once it may be there, revoking it would break them,
+        # so revoke only when the store is known not to hold it.
+        - name: Assume the replacement was published until the store says otherwise
+          ansible.builtin.set_fact:
+            _grafana_sa_published: true
+
+        - name: Find out whether the store holds the replacement
+          block:
+            - name: List secret items after the failure
+              ansible.builtin.include_role:
+                name: richard_lynch.common.secrets_manager
+                apply:
+                  no_log: true  # The included role handles secret values or item names.
+              vars:
+                secrets_manager_action: list
+                secrets_manager_list_tag: ""
+              no_log: true
+
+            - name: Read the stored value after the failure
+              ansible.builtin.include_role:
+                name: richard_lynch.common.secrets_manager
+                apply:
+                  no_log: true  # The included role handles secret values or item names.
+              vars:
+                secrets_manager_action: get
+                secrets_manager_title: "{{ grafana_service_account_secret_title }}"
+              when: grafana_service_account_secret_title in secrets_manager_list_out
+              no_log: true
+
+            - name: Compare the stored value with the replacement
+              ansible.builtin.set_fact:
+                _grafana_sa_published: >-
+                  {{ grafana_service_account_secret_title in secrets_manager_list_out
+                     and secrets_manager_value_out == _grafana_sa_new.json.key | default('') }}
+              no_log: true
+          rescue:
+            - name: Say that the store could not be read
+              ansible.builtin.debug:
+                msg: The secret store could not be read after the failure, so the replacement token is kept.
+
+        - name: Fail but keep a replacement that may be published
+          ansible.builtin.fail:
+            msg: >-
+              The replacement token {{ _grafana_sa_new_name }} may be in the secret store but was not verified.
+              No token was revoked. Run the role again; once the stored token works, revoke the
+              account's older tokens in Grafana.
+          when: _grafana_sa_published | bool
+
         - name: Find and revoke the unverified replacement
           block:
             - name: List tokens when Grafana omitted the replacement ID

@@ -12,6 +12,7 @@ class Handler(BaseHTTPRequestHandler):
     minted = 0
     token_names = {}
     reject = False
+    reject_after_mint = False
     writable = False
 
     def log_message(self, format, *args):
@@ -60,7 +61,7 @@ class Handler(BaseHTTPRequestHandler):
             if body['name'] in self.token_names.values():
                 return self.reply(409, {})
             Handler.minted += 1
-            Handler.reject = False
+            Handler.reject = self.reject_after_mint
             token = 'glsa_fixture_' + str(self.minted)
             self.tokens[str(self.minted)] = token
             self.token_names[str(self.minted)] = body['name']

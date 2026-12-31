@@ -2,7 +2,6 @@
 import contextlib
 import io
 import json
-import os
 import sys
 import types
 import unittest
@@ -80,8 +79,10 @@ class OfflineCheck(unittest.TestCase):
         module.NotificationType = Enum
         providers = types.ModuleType('uptime_kuma_api.notification_providers')
         providers.notification_provider_options = {'smtp': {}}
-        self.modules = patch.dict(sys.modules, {'uptime_kuma_api': module,
-                                               'uptime_kuma_api.notification_providers': providers})
+        self.modules = patch.dict(sys.modules, {
+            'uptime_kuma_api': module,
+            'uptime_kuma_api.notification_providers': providers,
+        })
         self.modules.start()
         self.addCleanup(self.modules.stop)
 
@@ -119,6 +120,7 @@ class OfflineCheck(unittest.TestCase):
                'KUMA_NOTIFICATIONS_JSON': json.dumps([
                    {'name': 'bad', 'type': 'smtp', 'config': {'smtpPassword': 'channel-secret'}},
                    {'name': 'good', 'type': 'smtp'}]), 'KUMA_MONITORS_JSON': '[]'}
+
         def test_channel(self, **kwargs):
             if kwargs['name'] == 'bad':
                 raise RuntimeError('channel-secret rejected')
@@ -177,6 +179,7 @@ class OfflineCheck(unittest.TestCase):
         with input_from_env(env), contextlib.redirect_stdout(output):
             reconcile_kuma.main()
         self.assertIn("Monitor 'example' is missing required fields: url", output.getvalue())
+
 
 class Preflight(OfflineCheck):
     def run_reconcile(self, notifications, monitors, check=False):

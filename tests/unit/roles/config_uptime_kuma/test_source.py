@@ -10,11 +10,14 @@ KEYWORD = {'name': 'example-keyword', 'type': 'keyword',
            'url': 'https://example.com/api/v1/push/config', 'keyword': '"apns_enabled":true',
            'accepted_statuscodes': ['200-299'], 'interval': 300, 'max_retries': 3}
 
+
 def kwargs(spec: dict) -> dict:
     return build_monitor_kwargs(spec, lambda t: t, [1])
 
+
 def live_from(kw: dict) -> dict:
     return dict(kw)
+
 
 class Keyword(unittest.TestCase):
 
@@ -41,7 +44,10 @@ class Keyword(unittest.TestCase):
         kw = kwargs(spec)
         self.assertNotIn('keyword', kw)
         self.assertTrue(monitor_matches_live(spec, kw, live_from(kw)))
+
+
 PUSH = {'name': 'example-push', 'type': 'push', 'interval': 129600, 'retry_interval': 3600, 'max_retries': 0}
+
 
 class Push(unittest.TestCase):
 
@@ -64,6 +70,7 @@ class Push(unittest.TestCase):
             with self.subTest(field=field):
                 self.assertFalse(monitor_matches_live(PUSH, kw, live_from(kw) | {field: value}))
 
+
 class PushToken(unittest.TestCase):
 
     def test_the_push_monitor_yields_its_token(self):
@@ -82,5 +89,7 @@ class PushToken(unittest.TestCase):
                 got = select_push_monitor(monitors, 'example-push')
                 self.assertEqual(got['status'], status)
                 self.assertIsNone(got['token'])
+
+
 if __name__ == '__main__':
     unittest.main()

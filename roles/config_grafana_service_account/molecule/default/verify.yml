@@ -6,4 +6,4 @@
     - name: Check case evidence
       ansible.builtin.assert:
         that:
-          - (lookup('ansible.builtin.file', '/tmp/molecule-grafana-verified.json') | from_json).cases == 7
+          - (lookup('ansible.builtin.file', '/tmp/molecule-grafana-verified.json') | from_json).cases == 8

@@ -65,7 +65,7 @@ For `tasks_from: metrics_key`, provide the same connection settings plus
 `onepassword_cached` lookup reads the key; `richard_lynch.common.secrets_manager` stores a new
 one in the selected vault. Configure that role's `secrets_manager_allowed_vaults` separately.
 The entrypoint refuses to mint when an active key exists but its stored copy is missing. Kuma
-shows the new key once: if storage fails, the role deletes the newly minted key. If deletion fails, inspect Kuma and remove the orphan before retrying. A stored key without a matching active Kuma key fails in normal and check mode; reconcile or remove the stored key before retrying.
+shows the new key once: the role reads the stored copy back, and deletes the newly minted key if storing it failed or the item already existed with another value. If deletion fails, inspect Kuma and remove the orphan before retrying. A stored key without a matching active Kuma key fails in normal and check mode; reconcile or remove the stored key before retrying.
 Check mode reports a missing key without minting. With `config_uptime_kuma_manage_venv: true`, this entrypoint also prepares the client environment; check mode requires it to exist already.
 
 The offline Molecule scenario uses a file-backed fake client. It verifies check mode,

@@ -90,6 +90,16 @@
         secrets_manager_value: "{{ (_config_uptime_kuma_minted.stdout | from_json).key }}"
         secrets_manager_purpose: Uptime Kuma metrics API key
       no_log: true
+
+    # `ensure` leaves an existing item alone, even one with an empty password.
+    - name: Confirm the store holds the minted key
+      ansible.builtin.assert:
+        that: >-
+          lookup('richard_lynch.common.onepassword_cached', config_uptime_kuma_metrics_key_title, field='password',
+          vault=config_uptime_kuma_metrics_key_vault, missing='empty', refresh=true)
+          == (_config_uptime_kuma_minted.stdout | from_json).key
+        quiet: true
+      no_log: true
   rescue:
     - name: Delete the newly minted key after a storage failure
       ansible.builtin.command:
@@ -111,6 +121,6 @@
     - name: Report metrics key failure
       ansible.builtin.fail:
         msg: >-
-          {{ 'Metrics key storage failed; the newly minted key was deleted.'
+          {{ 'Metrics key storage failed; the newly minted key was deleted. If the item already exists with an empty password, remove it before retrying.'
              if _config_uptime_kuma_rollback.rc | default(1) == 0 else
              'Metrics key creation or storage failed; verify Kuma for an orphaned key and remove it before retrying.' }}

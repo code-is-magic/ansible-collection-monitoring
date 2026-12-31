@@ -9,4 +9,6 @@
     content: "{{ secrets_manager_value }}"
     dest: "{{ lookup('ansible.builtin.env', 'KUMA_FAKE_STORE') }}"
     mode: "0600"
+  # The real `ensure` reports success without writing when the item exists.
+  when: lookup('ansible.builtin.env', 'KUMA_FAKE_CASE') != 'key-store-ignored'
   no_log: true

@@ -20,7 +20,10 @@ class SourceTemplates(unittest.TestCase):
         defaults = yaml.safe_load(DEFAULTS.read_text())
         env = Environment(undefined=StrictUndefined, keep_trailing_newline=True, trim_blocks=True)
         env.filters['to_json'] = lambda value: json.dumps(value, ensure_ascii=True)
-        render = lambda value, context: env.from_string(value).render(context)
+
+        def render(value, context):
+            return env.from_string(value).render(context)
+
         source_label = 'example source'
         expected_title = render(source['_kuma_title_tpl'], {'_kuma_source': source_label})
         expected_body = render(source['_kuma_body_tpl'], {'_kuma_source': source_label})

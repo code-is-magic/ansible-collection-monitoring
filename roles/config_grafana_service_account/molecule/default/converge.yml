@@ -104,6 +104,34 @@
           ansible.builtin.uri: {url: "{{ fixture_url }}/state", return_content: true}
           register: replaced
         - ansible.builtin.assert: {that: ["replaced.json.minted == 3", "replaced.json.tokens == 1"]}
+        - name: Reject the stored token and its next replacement
+          ansible.builtin.uri:
+            url: "{{ fixture_url }}/control"
+            method: POST
+            body_format: json
+            body: {reject: true, reject_after_mint: true}
+        - name: A stored replacement that cannot authenticate fails the role
+          ansible.builtin.include_tasks: _expect_failure.yml
+          vars: {expected_task: Fail but keep a replacement that may be published}
+        - name: Let tokens authenticate again
+          ansible.builtin.uri:
+            url: "{{ fixture_url }}/control"
+            method: POST
+            body_format: json
+            body: {reject: false, reject_after_mint: false}
+        - name: Read state after the unverified replacement
+          ansible.builtin.uri: {url: "{{ fixture_url }}/state", return_content: true}
+          register: unverified
+        - name: Both tokens must survive
+          ansible.builtin.assert:
+            that: ["unverified.json.minted == 4", "unverified.json.tokens == 2"]
+        - name: The next run accepts the stored replacement
+          ansible.builtin.include_tasks: _run_role.yml
+        - name: Read state after the recovery run
+          ansible.builtin.uri: {url: "{{ fixture_url }}/state", return_content: true}
+          register: recovered
+        - name: The recovery run minted nothing
+          ansible.builtin.assert: {that: ["recovered.json.minted == 4"]}
         - name: Allow dashboard writes
           ansible.builtin.uri:
             url: "{{ fixture_url }}/control"
@@ -130,7 +158,7 @@
           ansible.builtin.copy:
             dest: /tmp/molecule-grafana-verified.json
             mode: '0644'
-            content: '{"cases": 7}'
+            content: '{"cases": 8}'
       always:
         - name: Check whether fixture started
           ansible.builtin.stat: {path: "{{ fixture_dir.path }}/port"}

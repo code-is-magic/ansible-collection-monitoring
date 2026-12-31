@@ -51,6 +51,7 @@ class DeliveryContracts(unittest.TestCase):
         main = (ROOT / 'roles/service_alert_manager/tasks/main.yml').read_text()
         self.assertNotIn('prove_delivery', main)
 
+
 class FixtureBehavior(unittest.TestCase):
     @staticmethod
     def handler(relative_path):
@@ -90,7 +91,10 @@ class FixtureBehavior(unittest.TestCase):
 
         handler = self.handler('roles/service_alert_manager/molecule/default/fake_alertmanager.py')
         now = datetime.now(timezone.utc)
-        stamp = lambda value: value.isoformat().replace('+00:00', 'Z')
+
+        def stamp(value):
+            return value.isoformat().replace('+00:00', 'Z')
+
         initial = [{'labels': {'id': str(i)}, 'endsAt': stamp(now + timedelta(hours=2))} for i in range(3)]
         self.post(handler, '/api/v2/alerts', initial)
         future = [dict(alert, endsAt=stamp(now + timedelta(hours=1))) for alert in initial]
