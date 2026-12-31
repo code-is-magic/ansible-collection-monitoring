@@ -11,6 +11,14 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `config_uptime_kuma`: reconcile one Kuma instance and provision its metrics API key.
+- `config_uptime_kuma`: customize alert labels and text, and report safe reconciliation validation errors.
+
+- `config_uptime_kuma`: exercise reconciliation, check mode, failures and idempotence offline.
+- `config_uptime_kuma`: protect credential transport, validate definitions and duplicate names before changes, and roll back a minted key if storage fails.
+
 ## [1.5.1] — 2026-12-30
 
 ### Changed

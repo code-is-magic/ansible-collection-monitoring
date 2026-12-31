@@ -4,6 +4,7 @@ config_log_alerts
 config_log_backfill
 config_logs
 config_metrics
+config_uptime_kuma
 service_alert_manager
 service_alloy
 service_apprise
