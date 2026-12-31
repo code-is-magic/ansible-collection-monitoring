@@ -38,3 +38,105 @@
         mode: "0644"
       vars:
         grafana_dashboards_folder: Observability
+
+    - name: Create the caller dashboard directories
+      ansible.builtin.file:
+        path: "{{ render_dir }}/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: [caller, caller-duplicate, caller-symlink, caller-linked-dir]
+
+    - name: Check distinct dashboard names
+      ansible.builtin.include_tasks: ../../tasks/_check_dashboards.yml
+      vars:
+        grafana_dashboards_src: "{{ render_dir }}/caller"
+        grafana_dashboards: [logs]
+
+    - name: Create a duplicate caller filename
+      ansible.builtin.copy:
+        content: '{}'
+        dest: "{{ render_dir }}/caller-duplicate/logs.json"
+        mode: "0644"
+
+    - name: Create a duplicate caller filename that is a symlink
+      ansible.builtin.file:
+        src: ../caller-duplicate/logs.json
+        dest: "{{ render_dir }}/caller-symlink/logs.json"
+        state: link
+
+    - name: Create a linked directory that holds a duplicate
+      ansible.builtin.file:
+        src: ../caller-duplicate
+        dest: "{{ render_dir }}/caller-linked-dir/linked"
+        state: link
+
+    - name: Check duplicate filenames fail
+      block:
+        - name: Run duplicate check
+          ansible.builtin.include_tasks: ../../tasks/_check_dashboards.yml
+          vars:
+            grafana_dashboards_src: "{{ render_dir }}/caller-duplicate"
+            grafana_dashboards: [logs]
+        - name: Fail when a duplicate was accepted
+          ansible.builtin.fail:
+            msg: Duplicate dashboard was accepted.
+      rescue:
+        - name: Verify the duplicate was rejected for the right reason
+          ansible.builtin.assert:
+            that:
+              - "'duplicate' in ansible_failed_result.msg"
+
+    - name: Check a symlinked duplicate fails
+      block:
+        - name: Run duplicate check
+          ansible.builtin.include_tasks: ../../tasks/_check_dashboards.yml
+          vars:
+            grafana_dashboards_src: "{{ render_dir }}/caller-symlink"
+            grafana_dashboards: [logs]
+        - name: Fail when a duplicate was accepted
+          ansible.builtin.fail:
+            msg: Duplicate dashboard was accepted.
+      rescue:
+        - name: Verify the duplicate was rejected for the right reason
+          ansible.builtin.assert:
+            that:
+              - "'duplicate' in ansible_failed_result.msg"
+
+    - name: Check a duplicate in a linked directory fails
+      block:
+        - name: Run duplicate check
+          ansible.builtin.include_tasks: ../../tasks/_check_dashboards.yml
+          vars:
+            grafana_dashboards_src: "{{ render_dir }}/caller-linked-dir"
+            grafana_dashboards: [logs]
+        - name: Fail when a duplicate was accepted
+          ansible.builtin.fail:
+            msg: Duplicate dashboard was accepted.
+      rescue:
+        - name: Verify the duplicate was rejected for the right reason
+          ansible.builtin.assert:
+            that:
+              - "'duplicate' in ansible_failed_result.msg"
+
+    - name: Create the provisioner directory
+      ansible.builtin.file:
+        path: "{{ render_dir }}/provisioning/dashboards/dashboards"
+        state: directory
+        mode: "0755"
+
+    - name: Provision the selected dashboard
+      ansible.builtin.include_tasks: ../../tasks/_copy_dashboards.yml
+      vars:
+        _grafana_bundled_dir: "{{ playbook_dir }}/../../dashboards"
+        grafana_config_dir: "{{ render_dir }}"
+        grafana_dashboards: [logs]
+
+    - name: Read the provisioned dashboard
+      ansible.builtin.slurp:
+        src: "{{ render_dir }}/provisioning/dashboards/dashboards/logs.json"
+      register: _provisioned_dashboard
+
+    - name: Verify dashboard bytes
+      ansible.builtin.assert:
+        that:
+          - "_provisioned_dashboard.content | b64decode == lookup('file', playbook_dir ~ '/../../dashboards/logs.json', rstrip=false)"

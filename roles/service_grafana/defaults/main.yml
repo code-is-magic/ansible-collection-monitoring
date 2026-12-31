@@ -22,7 +22,8 @@ grafana_db_password: "CHANGE_ME_VIA_1PASSWORD"
 
 # Provisioned dashboards. grafana_dashboards_src is a CONTROLLER directory of dashboard JSON files,
 # copied into the provisioner's directory; empty ships none. Which dashboards exist is installation
-# data, so the role carries none of its own.
+# data; bundled dashboards are selected separately by name.
 grafana_dashboards_src: ""
+grafana_dashboards: []
 # The Grafana folder the provisioned dashboards land in. Never "General" (see dashboards.yml.j2).
 grafana_dashboards_folder: "Dashboards"

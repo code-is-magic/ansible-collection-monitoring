@@ -77,6 +77,20 @@ argument_specs:
         type: str
         required: false
         no_log: true
+      grafana_dashboards:
+        description:
+          - Bundled dashboards to provision by name, alongside grafana_dashboards_src.
+        type: list
+        elements: str
+        required: false
+        default: []
+        choices:
+          - logs
+          - svc-radarr
+          - svc-sonarr
+          - svc-prowlarr
+          - svc-sabnzbd
+          - truenas-storage
       grafana_dashboards_src:
         description:
           - Controller directory of dashboard JSON files to provision (copied into the
