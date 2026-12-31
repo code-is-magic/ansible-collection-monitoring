@@ -35,7 +35,7 @@ job=$(sed -n 's/^  - //p' "$3")
 [ -e "$job" ] || exit 0
 cp "$job" "$FAKE_STATE/seen.yml"
 cp "$3" "$FAKE_STATE/main.yml"
-cat "$(dirname "$job")/beside.pem" "$(dirname "$job")/../secrets/above.pem" > "$FAKE_STATE/neighbours"
+cd "$(dirname "$job")" && cat beside.pem .hidden.pem ../secrets/above.pem > "$FAKE_STATE/neighbours"
 if grep -q bogus_key "$job"; then
   echo "  line 3: field bogus_key not found in type config.ScrapeConfig" >&2
   echo "  parse \\"http://user:fixture-hunter2@[bad\\": missing ']' in host" >&2
@@ -54,6 +54,7 @@ def run_role(tmp_path):
         'global:\n  scrape_interval: 15s\n\nscrape_config_files:\n  - /live/*.yml\n')
     (server / 'scrape_jobs' / 'candidate.yml').write_text('another owner')
     (server / 'scrape_jobs' / 'beside.pem').write_text('beside ')
+    (server / 'scrape_jobs' / '.hidden.pem').write_text('hidden ')
     (server / 'secrets' / 'above.pem').write_text('above')
 
     def run(docker, job, *args):
@@ -111,7 +112,7 @@ def test_valid_job_is_judged_as_the_server_would(run_role, tmp_path):
     config = (tmp_path / 'main.yml').read_text()
     assert 'scrape_interval: 15s' in config
     assert '/live/' not in config  # only the candidate is judged, not the installed jobs
-    assert (tmp_path / 'neighbours').read_text() == 'beside above'
+    assert (tmp_path / 'neighbours').read_text() == 'beside hidden above'
 
 
 @pytest.mark.parametrize('docker', ['copy lost', 'copy cut short', 'no container'])

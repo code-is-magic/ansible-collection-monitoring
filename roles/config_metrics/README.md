@@ -67,8 +67,10 @@ scheme finds it. Check what selects on a label before changing it.
   this owner being scraped.
 - **Refuses an invalid scrape job** (the `scrape_job` entrypoint) before installing it, because one
   bad job stops Prometheus loading its whole config. promtool checks it inside the container, also
-  under `--check`. Any file the job names must exist there. promtool's full message is withheld: it
-  can quote a credential. `config_metrics_verify: false` skips the check.
+  under `--check`. Any file the job names must exist there. The global settings it inherits are
+  read from `/etc/prometheus/prometheus.yml`; without that file, Prometheus's defaults apply.
+  promtool's full message is withheld: it can quote a credential. `config_metrics_verify: false`
+  skips the check.
 
 ## Options
 

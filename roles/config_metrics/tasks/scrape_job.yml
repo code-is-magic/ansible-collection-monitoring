@@ -97,10 +97,10 @@
       # - `global:` comes from the server's own config, because a job inherits its scrape_interval
       #   and is refused when its scrape_timeout is longer.
       # - Prometheus resolves a job's relative paths (credentials_file, cert_file) against the
-      #   scrape-job directory, and promtool fails on a file that is missing. The links give the
-      #   scratch copy the same neighbours as the installed file.
-      # The candidate's name starts with a dot, which no owner's can: writing to a name that is
-      # already a link would overwrite that owner's installed job.
+      #   scrape-job directory, and promtool fails on a file that is missing. So the scratch
+      #   directory mirrors each level of that path, with links to everything in it.
+      # mktemp names the candidate, because writing to a name that is already a link would overwrite
+      # an installed file.
       ansible.builtin.command:
         argv:
           - docker
@@ -115,19 +115,21 @@
             d=$(mktemp -d)
             trap 'rm -rf "$d"' EXIT
             trap 'exit 129' HUP INT TERM
-            mkdir -p "$d/etc/scrape_jobs"
-            ln -s /etc/prometheus/* "$d/etc/" 2>/dev/null || true
-            ln -s /etc/prometheus/scrape_jobs/* "$d/etc/scrape_jobs/" 2>/dev/null || true
-            job="$d/etc/scrape_jobs/.candidate.yml"
+            mkdir -p "$d/etc/prometheus/scrape_jobs"
+            for level in "" /etc /etc/prometheus /etc/prometheus/scrape_jobs; do
+              find "$level/" -mindepth 1 -maxdepth 1 -exec ln -s {} "$d$level/" \; 2>/dev/null || true
+            done
+            job=$(mktemp "$d/etc/prometheus/scrape_jobs/.candidate.XXXXXX")
+            main=$(mktemp "$d/.main.XXXXXX")
             cat > "$job"
             if [ "$(tail -n 1 "$job")" != "# end of candidate" ]; then
               echo "the candidate did not arrive whole" >&2
               exit 1
             fi
-            awk '/^[^ #]/ { keep = /^global:/ } keep' /etc/prometheus/prometheus.yml > "$d/main.yml" || true
-            printf '\nscrape_config_files:\n  - %s\n' "$job" >> "$d/main.yml"
+            awk '/^[^ #]/ { keep = /^global:/ } keep' /etc/prometheus/prometheus.yml > "$main" || true
+            printf '\nscrape_config_files:\n  - %s\n' "$job" >> "$main"
             echo "candidate received"
-            promtool check config "$d/main.yml"
+            promtool check config "$main"
         stdin: "{{ _cmj_content }}\n# end of candidate"
       register: _cmj_check
       changed_when: false
